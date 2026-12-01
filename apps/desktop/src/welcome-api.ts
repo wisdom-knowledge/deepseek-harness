@@ -18,8 +18,7 @@ export const WELCOME_IPC = {
   takeNotice: 'dsh-welcome:take-notice',
 } as const
 
-/** Product title for the locally provisioned expert edition. */
-export const EXPERT_DESKTOP_NAME = '智能知识出题助手'
+export { EXPERT_DESKTOP_NAME } from './product-name.ts'
 
 /** First failed launch check. Null permits entry into the expert workspace. */
 export type ExpertGateIssue = 'uuid' | 'talent' | 'unassigned' | 'binding' | 'project'

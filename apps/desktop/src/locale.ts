@@ -1,5 +1,7 @@
 /** Typed shell copy for every shipped language owned by the Electron shell. */
 
+import { EXPERT_DESKTOP_NAME } from './product-name.ts'
+
 export const en = {
   cliCommandMenu: 'Manage dsh Command…',
   cliCommandTitle: 'Manage dsh Command',
@@ -1578,29 +1580,33 @@ export interface DesktopLocale {
 }
 
 /** Resolve Electron's locale to one shipped Desktop dictionary. */
-export function resolveDesktopLocale(locale: string): DesktopLocale {
+export function resolveDesktopLocale(locale: string, expertEdition = false): DesktopLocale {
   const primary = locale.toLowerCase().split('-')[0]
-  if (primary !== undefined && Object.hasOwn(dictionaries, primary)) {
-    const id = primary as keyof typeof dictionaries
-    return { id: id === 'zh' ? 'zh-CN' : id, messages: dictionaries[id] }
+  const id = primary !== undefined && Object.hasOwn(dictionaries, primary) ? primary as keyof typeof dictionaries : 'en'
+  const selected = { id: id === 'zh' ? 'zh-CN' : id, messages: dictionaries[id] } as const
+  if (!expertEdition) return selected
+  const messages = { ...selected.messages } as Record<keyof DesktopMessages, string>
+  for (const key of Object.keys(messages) as (keyof DesktopMessages)[]) {
+    messages[key] = messages[key].replaceAll(en.aboutProduct, EXPERT_DESKTOP_NAME)
   }
-  return { id: 'en', messages: en }
+  return { id: selected.id, messages }
 }
 
 /**
  * Choose a built-in dictionary from the shared preference, then ordered OS languages.
  * @param preference - explicit locale.preference, or null when no language was selected.
  * @param languages - operating-system languages in preference order.
+ * @param expertEdition - use the expert product name in native UI copy.
  * @returns the supported dictionary, falling back to English.
  */
-export function resolveDesktopStartupLocale(preference: string | null, languages: readonly string[]): DesktopLocale {
+export function resolveDesktopStartupLocale(preference: string | null, languages: readonly string[], expertEdition = false): DesktopLocale {
   const selected = preference?.toLowerCase()
-  if (selected !== undefined && Object.hasOwn(dictionaries, selected)) return resolveDesktopLocale(selected)
+  if (selected !== undefined && Object.hasOwn(dictionaries, selected)) return resolveDesktopLocale(selected, expertEdition)
   for (const language of languages) {
     const primary = language.toLowerCase().split('-')[0]
-    if (primary !== undefined && Object.hasOwn(dictionaries, primary)) return resolveDesktopLocale(primary)
+    if (primary !== undefined && Object.hasOwn(dictionaries, primary)) return resolveDesktopLocale(primary, expertEdition)
   }
-  return resolveDesktopLocale('en')
+  return resolveDesktopLocale('en', expertEdition)
 }
 
 /** Replace named placeholders in one locale-owned message. */

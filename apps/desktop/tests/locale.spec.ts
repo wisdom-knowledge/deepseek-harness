@@ -3,6 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { en, formatDesktopMessage, resolveDesktopLocale, resolveDesktopStartupLocale, ja, zh, es, fr, de, ru, pt } from '../src/locale.ts'
 
 describe('desktop locale dictionaries', () => {
+  it('shows the expert product name in native menus without changing the standard edition', () => {
+    expect(resolveDesktopStartupLocale('zh', [], true).messages.aboutMenu).toBe('关于 一面千识出题助手')
+    expect(resolveDesktopLocale('en', true).messages.quitApplication).toBe('Quit 一面千识出题助手')
+    expect(resolveDesktopLocale('en').messages.quitApplication).toBe('Quit DeepSeek Harness')
+  })
   it('uses the same concise Chinese configuration error in the toast and details', () => {
     for (const message of [zh.updateConfigurationRead, zh.updateConfigurationFormat, zh.updateConfigurationChannel]) {
       expect(message).toBe('配置文件异常，更新已暂停')

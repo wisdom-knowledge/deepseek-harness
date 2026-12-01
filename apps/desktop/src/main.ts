@@ -82,7 +82,6 @@ let shuttingDown = false
  * development restart command. The installer handoff has its own before-quit branch.
  */
 let skipQuitConfirmation = false
-let windowsLanguage: string | undefined = readDesktopLocaleCache(app.getPath('userData'))
 /**
  * Whether the backend has reached ready: false until the first ready, back to
  * false when a restart returns it to starting, frozen during shutdown so a
@@ -95,18 +94,20 @@ const rendererConsole = new RendererConsoleTail()
 const expertEdition = app.isPackaged ? existsSync(join(process.resourcesPath, 'expert-model.patch.yml'))
   : process.env.DSH_EXPERT_EDITION === '1' || process.env.DSH_EXPERT_MODEL_FILE !== undefined
 if (expertEdition) {
-  const data = (!app.isPackaged && process.env.DSH_DESKTOP_USER_DATA_DIR) || join(app.getPath('appData'), EXPERT_DESKTOP_NAME)
+  // Existing expert installations store settings and sessions under the original directory name.
+  const data = (!app.isPackaged && process.env.DSH_DESKTOP_USER_DATA_DIR) || join(app.getPath('appData'), '智能知识出题助手')
   mkdirSync(data, { recursive: true, mode: 0o700 })
   app.setName(EXPERT_DESKTOP_NAME)
   app.setPath('userData', data)
 }
+let windowsLanguage: string | undefined = readDesktopLocaleCache(app.getPath('userData'))
 
 // Platform-conventional logs directory (macOS ~/Library/Logs/<name>, otherwise under userData);
 // set before ready so the first fatal report already resolves under it.
 app.setAppLogsPath()
 
 function currentDesktopLocale(): ReturnType<typeof resolveDesktopLocale> {
-  return resolveDesktopLocale(windowsLanguage ?? app.getLocale())
+  return resolveDesktopLocale(windowsLanguage ?? app.getLocale(), expertEdition)
 }
 
 /** Captured in the Electron main bundle so reopening the app preserves its build identity. */
@@ -491,7 +492,7 @@ async function main(): Promise<void> {
     ...(channelState?.error === undefined ? {} : { configurationError: channelState.error }) })
   const systemLanguages = app.getPreferredSystemLanguages()
   let locale = windowsLanguage === undefined
-    ? resolveDesktopStartupLocale(null, systemLanguages) : resolveDesktopLocale(windowsLanguage)
+    ? resolveDesktopStartupLocale(null, systemLanguages, expertEdition) : resolveDesktopLocale(windowsLanguage, expertEdition)
   windowsLanguage = locale.id
   let mandatoryPolicy: DesktopMandatoryUpdatePolicy | undefined
   let mandatoryUI: DesktopMandatoryUpdateWindow | undefined
@@ -968,7 +969,7 @@ async function main(): Promise<void> {
     const window = mainWindow
     if (window === undefined || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame
       || typeof next !== 'string') return
-    const current = resolveDesktopStartupLocale(next, systemLanguages)
+    const current = resolveDesktopStartupLocale(next, systemLanguages, expertEdition)
     writeDesktopLocaleCache(app.getPath('userData'), current.id)
     if (current.id === locale.id) return
     locale = current
@@ -1230,7 +1231,7 @@ async function main(): Promise<void> {
     : join(process.resourcesPath, 'icon.png')
   const credits = buildDetails()
   app.setAboutPanelOptions({
-    applicationName: 'DeepSeek Harness',
+    applicationName: expertEdition ? EXPERT_DESKTOP_NAME : 'DeepSeek Harness',
     applicationVersion: displayedVersion(),
     ...(credits === undefined ? {} : { credits }),
     // The release has no separate build number; omit Electron's bundle version.
@@ -1566,7 +1567,7 @@ async function main(): Promise<void> {
     const state = await readWelcomeState()
     if (isQuitting() || backend.state.phase !== 'ready') return
     nativeTheme.themeSource = expertEdition ? 'light' : state.themePreference
-    locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages)
+    locale = resolveDesktopStartupLocale(state.localePreference, systemLanguages, expertEdition)
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
