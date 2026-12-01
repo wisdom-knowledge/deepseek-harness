@@ -1,10 +1,10 @@
 /** Desktop welcome presentation; account and credential operations stay in the preload. */
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/src/Button.tsx'
-import { Input } from '@deepseek-ai/dsh-client-ui-primitives/src/Input.tsx'
-import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/Toast.tsx'
-import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/StateDot.tsx'
+import type { SyntheticEvent } from 'react'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Button.tsx'
+import { Input } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Input.tsx'
+import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.tsx'
+import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/client/StateDot.tsx'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import { EXPERT_DESKTOP_NAME, type ExpertGateIssue, type WelcomeApi } from '../welcome-api.ts'
 import { expertMessages as expert } from './expert-locale.ts'
@@ -28,7 +28,7 @@ export function ExpertWelcome({ confirm }: { confirm: NonNullable<WelcomeApi['co
     document.title = EXPERT_DESKTOP_NAME
   }, [])
 
-  async function submit(event: FormEvent) {
+  async function submit(event: SyntheticEvent) {
     event.preventDefault()
     if (pending.current || !uuid.trim() || !talent.trim()) return
     pending.current = true
@@ -151,7 +151,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     return () => { clearTimeout(timer) }
   }, [copyFeedback])
 
-  async function saveKey(event: FormEvent) {
+  async function saveKey(event: SyntheticEvent) {
     event.preventDefault()
     if (busyRef.current) return
     void api.analytics?.('api_key_save_click', {})
