@@ -223,7 +223,7 @@ Run `pnpm run test:expert-gate` at the repository root to check the launch form,
 
 Expert conversations use TrueSOTA’s `gpt-6.1-sol`, configured for text and image input, including the next turn of a resumed conversation. The expert profile hides the composer model picker, the `/model` command and the Models settings page, and the Host rejects model switches.
 
-The expanded expert sidebar shows the installed app version below the MeetChances logo. The sidebar feedback button opens the MeetChances desktop feedback form in Feishu with the available app version and device details prefilled. The Windows expert installer displays the product name 一面千识 and uses the same wordmark on the welcome, progress and finish pages in both themes.
+The expert app is named 一面千识出题助手. The macOS disk image window, Finder app icon and Windows installer display this name. The expanded expert sidebar shows the installed app version below the MeetChances logo. The sidebar feedback button opens the MeetChances desktop feedback form in Feishu with the available app version and device details prefilled. The Windows installer uses the same wordmark on the welcome, progress and finish pages in both themes.
 
 Expert builds default to the product version followed by the UTC date and the elapsed milliseconds of that day plus one. An explicit `--build-version` takes precedence. About shows the build start time in the local time zone, the source commit, and whether the checkout contained uncommitted changes. Reopening the same app preserves these values.
 

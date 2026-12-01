@@ -42,8 +42,8 @@ describe('installer preparation preserves application dependencies', () => {
     expect(readFileSync(config[platform === 'darwin' ? 'mac' : 'win'].icon)).toEqual(icon)
     expect(readFileSync(config.extraResources.find(resource => resource.to === 'icon.png')!.from)).toEqual(icon)
     const tray = config.extraResources.find(resource => resource.to === 'tray.ico')
+    expect(config.productName).toBe('一面千识出题助手')
     if (platform === 'win32') {
-      expect(config.productName).toBe('一面千识')
       expect(config.win.executableName).toBe('DeepSeek Harness')
       await config.beforeBuild()
       expect(execute).toHaveBeenCalledWith('powershell.exe', expect.arrayContaining(['-ExpertEdition']), expect.anything())

@@ -1,5 +1,8 @@
 import type { DesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 
+/** Return the installer and macOS bundle product name for the selected edition. */
+export function desktopProductName(env: NodeJS.ProcessEnv): string
+
 /** Mutable target directories plus shared download and package caches. */
 export interface DesktopTargetBuildPaths {
   readonly root: string
