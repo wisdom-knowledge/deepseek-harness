@@ -69,6 +69,17 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
   }
 }, 60_000)
 
+it('opens the expert workspace without Desktop onboarding when account credentials are stored', async ({ start }) => {
+  vi.stubGlobal('dshDesktop', {})
+  vi.stubGlobal('__DSH_EXPERT_DESKTOP__', true)
+  const c = await start()
+  await c.mock.streams.opened('account/watch', 1)
+  c.mock.streams.push('account/watch', { type: 'snapshot', state: stored })
+  await c.flush()
+  expect(operations(c).hooks.account.getSnapshot()).toMatchObject({ view: stored, desktopOnboardingVisible: false })
+  expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-onboarding')).toBe(false)
+}, 60_000)
+
 withoutAccountAccess('opens no account stream and registers no account surface while the current Peer may not watch the account', async ({ start }) => {
   const c = await start()
   expect(c.mock.streams.end('account/watch')).toBe(0)
