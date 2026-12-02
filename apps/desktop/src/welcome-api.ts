@@ -20,6 +20,9 @@ export const WELCOME_IPC = {
 
 export { EXPERT_DESKTOP_NAME } from './product-name.ts'
 
+/** Project directory where experts claim questions and obtain their UUID. */
+export const EXPERT_PROJECTS_URL = 'https://fellow.meetchances.com/projects'
+
 /** First failed launch check. Null permits entry into the expert workspace. */
 export type ExpertGateIssue = 'uuid' | 'talent' | 'unassigned' | 'binding' | 'project'
   | 'rejected' | 'approved' | 'network' | 'response' | 'workspace' | 'inventory' | 'key_conflict' | 'identity'

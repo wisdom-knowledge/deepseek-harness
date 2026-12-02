@@ -131,6 +131,16 @@ body {
   gap: 6px;
 }
 
+#expert-claim-help {
+  margin: 0;
+  font: var(--dsw-font-xs-13);
+  color: var(--dsw-alias-label-secondary);
+}
+
+#expert-claim-help a {
+  color: var(--dsw-alias-link);
+}
+
 .expert-field label {
   font: var(--dsw-font-xs-strong-13);
 }

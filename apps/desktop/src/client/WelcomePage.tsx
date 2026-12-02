@@ -6,7 +6,7 @@ import { Input } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Input.ts
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.tsx'
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/client/StateDot.tsx'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
-import { EXPERT_DESKTOP_NAME, type ExpertGateIssue, type WelcomeApi } from '../welcome-api.ts'
+import { EXPERT_DESKTOP_NAME, EXPERT_PROJECTS_URL, type ExpertGateIssue, type WelcomeApi } from '../welcome-api.ts'
 import { expertMessages as expert } from './expert-locale.ts'
 
 type Page = 'entry' | 'key' | 'account'
@@ -47,12 +47,15 @@ export function ExpertWelcome({ confirm }: { confirm: NonNullable<WelcomeApi['co
     <main className="expert-welcome" aria-labelledby="expert-heading">
       <img className="expert-welcome-logo" src="assets/expert-company-logo.svg" alt={expert.brand} width="112" height="26" />
       <form id="expert-form" onSubmit={(event) => { void submit(event) }} aria-busy={busy}>
-        <h1 id="expert-heading">{expert.heading}</h1>
+        <header>
+          <h1 id="expert-heading">{expert.heading}</h1>
+          <p id="expert-claim-help">{expert.claimPrefix}<a href={EXPERT_PROJECTS_URL} target="_blank" rel="noopener noreferrer">{expert.projectsLink}</a>{expert.claimSuffix}</p>
+        </header>
         <div className="expert-field">
           <label htmlFor="expert-uuid">{expert.uuid}</label>
           <Input autoFocus id="expert-uuid" type="text" autoComplete="off" spellCheck={false} required
             placeholder={expert.uuidPlaceholder} value={uuid} disabled={busy}
-            aria-invalid={issue === 'uuid'} aria-describedby={issue ? 'expert-error' : undefined}
+            aria-invalid={issue === 'uuid'} aria-describedby={issue ? 'expert-claim-help expert-error' : 'expert-claim-help'}
             onChange={(event) => { setUuid(event.target.value); setIssue(null) }} />
         </div>
         <div className="expert-field">

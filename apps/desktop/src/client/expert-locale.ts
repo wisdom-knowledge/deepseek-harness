@@ -4,6 +4,7 @@ import type { ExpertGateIssue } from '../welcome-api.ts'
 /** Expert question and claimant labels, actions and recovery instructions. */
 export const expertMessages = {
   brand: '智能知识', heading: '专家出题助手',
+  claimPrefix: '请先前往', projectsLink: '一面千识项目页', claimSuffix: '领取题目并获取uuid',
   uuid: '题目 UUID', uuidPlaceholder: '从千识领题链接复制 UUID',
   talent: '一面千识 ID', talentPlaceholder: '输入本人的数字 ID',
   submit: '开启对话', busy: '正在校验…',

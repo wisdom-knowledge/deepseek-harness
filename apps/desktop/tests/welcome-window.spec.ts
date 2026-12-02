@@ -6,11 +6,13 @@ import { needsWelcome, WELCOME_IPC } from '../src/welcome-api.ts'
 const electron = vi.hoisted(() => ({
   create: vi.fn<(options: unknown) => ReturnType<typeof createWindow>>(),
   root: '/desktop-app',
+  openExternal: vi.fn(async (_url: string) => {}),
   handlers: new Map<string, (event: unknown, value?: unknown, attributes?: unknown) => Promise<unknown>>(),
 }))
 vi.mock('electron', () => ({
   net: { fetch: (url: URL, init: RequestInit) => fetch(url, init) },
   app: { getAppPath: () => electron.root },
+  shell: { openExternal: electron.openExternal },
   BrowserWindow: vi.fn(function (options: unknown) { return electron.create(options) }),
   ipcMain: {
     handle: (name: string, handler: (event: unknown, value?: unknown, attributes?: unknown) => Promise<unknown>) => {
@@ -27,7 +29,7 @@ function createWindow() {
   return {
     webContents: {
       mainFrame: {},
-      setWindowOpenHandler: vi.fn<(handler: () => { action: string }) => void>(),
+      setWindowOpenHandler: vi.fn<(handler: (details: { url: string }) => { action: string }) => void>(),
       on: vi.fn<(name: string, handler: (event: { preventDefault(): void }) => void) => void>(),
     },
     loadFile: vi.fn<(path: string) => Promise<undefined>>().mockResolvedValue(undefined),
@@ -61,6 +63,11 @@ describe('desktop welcome window', () => {
     vi.stubGlobal('fetch', request)
     try {
       await openWelcomeWindow(resolveDesktopLocale('zh-CN'), { ...operations, confirmExpert, expertCloudOrigin: 'https://expert.example.test' })
+      const open = window.webContents.setWindowOpenHandler.mock.calls[0]![0]
+      const projects = 'https://fellow.meetchances.com/projects'
+      expect(open({ url: projects + '/other' })).toEqual({ action: 'deny' })
+      expect(open({ url: projects })).toEqual({ action: 'deny' })
+      expect(electron.openExternal).toHaveBeenCalledExactlyOnceWith(projects)
       const submit = electron.handlers.get(WELCOME_IPC.expertConfirm)!
       const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
       expect(await submit(sender, 'wrong-project', '4')).toBe('project')
@@ -103,7 +110,7 @@ describe('desktop welcome window', () => {
     const opening = openWelcomeWindow(resolveDesktopLocale('en'), operations)
     expect(window.show).not.toHaveBeenCalled()
     expect(window.loadFile).toHaveBeenCalledWith(join(electron.root, 'renderer', 'welcome.html'))
-    expect(window.webContents.setWindowOpenHandler.mock.calls[0]![0]()).toEqual({ action: 'deny' })
+    expect(window.webContents.setWindowOpenHandler.mock.calls[0]![0]({ url: 'https://example.com' })).toEqual({ action: 'deny' })
     const event = { preventDefault: vi.fn() }
     window.webContents.on.mock.calls[0]![1](event)
     expect(event.preventDefault).toHaveBeenCalledOnce()

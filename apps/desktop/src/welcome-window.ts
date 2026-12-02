@@ -3,10 +3,10 @@ import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, ipcMain, net, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, net, shell, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
 import type { DesktopLocale } from './locale.ts'
 import { requestExpertKey } from './expert-gate.ts'
-import { EXPERT_DESKTOP_NAME, WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
+import { EXPERT_DESKTOP_NAME, EXPERT_PROJECTS_URL, WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
 
 /**
  * Resolve the fixed-size welcome window's native material and controls.
@@ -136,7 +136,12 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Omit<
     return operations.copySignInLink(id as SignInAttemptId)
   })
   window.once('closed', disposeHandlers)
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (active && confirmExpert !== undefined && url === EXPERT_PROJECTS_URL) {
+      void shell.openExternal(EXPERT_PROJECTS_URL).catch((error: unknown) => { console.error('Could not open the expert projects page', error) })
+    }
+    return { action: 'deny' }
+  })
   window.webContents.on('will-navigate', (event) => { event.preventDefault() })
   try {
     await window.loadFile(join(app.getAppPath(), 'renderer', 'welcome.html'))
