@@ -8,7 +8,7 @@ const granted = z.object({ allowed: z.literal(true), api_key: z.string().regex(/
 type Admission = { issue: ExpertGateIssue } | { apiKey: string }
 
 /**
- * Request a freshly verified assignment for this launch with a 20-second deadline.
+ * Verify the assignment within 60 seconds, including one retry for a temporary upstream failure.
  * @param uuid - Question identifier from the form.
  * @param talentId - Claimant's decimal ID.
  * @param origin - HTTPS origin of the expert gateway.
@@ -25,10 +25,16 @@ export async function requestExpertKey(uuid: unknown, talentId: unknown, origin:
   if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return { issue: 'network' }
   let response: Response
   try {
-    response = await request(new URL('/v1/questions/claim-key', url), {
+    const endpoint = new URL('/v1/questions/claim-key', url)
+    const options: RequestInit = {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uuid: uuid.trim(), talent_id: Number(talentId) }),
-      cache: 'no-store', redirect: 'error', credentials: 'include', signal: AbortSignal.timeout(20_000),
-    })
+      cache: 'no-store', redirect: 'error', credentials: 'include', signal: AbortSignal.timeout(60_000),
+    }
+    response = await request(endpoint, options)
+    if (response.status === 503) {
+      const body: unknown = await response.json()
+      if (z.object({ error: z.literal('network') }).safeParse(body).success) response = await request(endpoint, options)
+    }
   } catch { return { issue: 'network' } }
   if (response.status === 401 || response.status === 403) return { issue: 'identity' }
   if (!response.ok) return { issue: response.status === 502 ? 'response' : 'network' }

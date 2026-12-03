@@ -19,7 +19,16 @@ describe('expert key admission', () => {
     expect(await requestExpertKey('question', '4', origin, fetch)).toEqual({ apiKey: 'fixture-a' })
     expect(await requestExpertKey('question', '4', origin, fetch)).toEqual({ apiKey: 'fixture-b' })
     expect(fetch).toHaveBeenCalledTimes(2)
-    expect(timeout.mock.calls).toEqual([[20_000], [20_000]])
+    expect(timeout.mock.calls).toEqual([[60_000], [60_000]])
+  })
+  it('retries one temporary upstream failure within the same deadline', async () => {
+    const temporary = () => Response.json({ error: 'network' }, { status: 503 })
+    const fetch = vi.fn().mockResolvedValueOnce(temporary()).mockResolvedValueOnce(Response.json({ allowed: true, api_key: 'ticket' }))
+    expect(await requestExpertKey('question', '4', origin, fetch)).toEqual({ apiKey: 'ticket' })
+    expect(fetch.mock.calls[1]).toEqual(fetch.mock.calls[0])
+    fetch.mockClear().mockResolvedValueOnce(temporary()).mockResolvedValueOnce(temporary())
+    expect(await requestExpertKey('question', '4', origin, fetch)).toEqual({ issue: 'network' })
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
   it('blocks local input errors, incomplete responses and unavailable services', async () => {
     const offline = vi.fn(async () => { throw new Error('offline') })
