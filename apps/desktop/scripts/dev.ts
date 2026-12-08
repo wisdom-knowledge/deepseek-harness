@@ -11,6 +11,7 @@ import { developmentRuntimeDirectory, resolveDesktopBuildTarget } from './deskto
 import { prepareDevelopmentProject } from './development-project.ts'
 import { prepareDevelopmentApp } from './development-app.ts'
 import { prepareDevelopmentState } from './development-state.ts'
+import { expertApmToken } from './expert-apm-token.mjs'
 import { buildNativePackage, nativeBuildEnvironment, nativePackageBuildAt, type NativePackageBuild } from './native-package-builds.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
 
@@ -77,6 +78,8 @@ async function launchElectron(): Promise<void> {
   const { home, userData } = prepareDevelopmentState(APP_ROOT)
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
+    ...(process.env.DSH_EXPERT_EDITION === '1' || process.env.DSH_EXPERT_MODEL_FILE ?
+      { DSH_EXPERT_APM_TOKEN: expertApmToken(process.env) } : {}),
     DSH_HOME: home,
     DSH_DESKTOP_PRIMARY_RUNTIME_DIR: process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory(),
     DSH_DESKTOP_HOST_INSPECT_PORT: String(hostPort),

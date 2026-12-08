@@ -60,9 +60,11 @@ describe('desktop welcome window', () => {
     const request = vi.fn()
       .mockResolvedValueOnce(Response.json({ allowed: false, reason: 'project' }))
       .mockResolvedValueOnce(Response.json({ allowed: true, api_key: 'fixture' }))
+      .mockResolvedValueOnce(Response.json({ allowed: true, api_key: 'fixture', model_access: { api_key: 'model-key', expires_at: 4_000_000_000 } }))
     vi.stubGlobal('fetch', request)
     try {
-      await openWelcomeWindow(resolveDesktopLocale('zh-CN'), { ...operations, confirmExpert, expertCloudOrigin: 'https://expert.example.test' })
+      const expertOperations = { ...operations, confirmExpert, expertCloudOrigin: 'https://expert.example.test' }
+      await openWelcomeWindow(resolveDesktopLocale('zh-CN'), expertOperations)
       const open = window.webContents.setWindowOpenHandler.mock.calls[0]![0]
       const projects = 'https://fellow.meetchances.com/projects'
       expect(open({ url: projects + '/other' })).toEqual({ action: 'deny' })
@@ -71,10 +73,11 @@ describe('desktop welcome window', () => {
       const submit = electron.handlers.get(WELCOME_IPC.expertConfirm)!
       const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
       expect(await submit(sender, 'wrong-project', '4')).toBe('project')
+      expect(await submit(sender, 'fixture-project-229', '4')).toBe('model_key')
       expect(confirmExpert).not.toHaveBeenCalled()
       expect(await submit(sender, 'fixture-project-229', '4')).toBeNull()
-      expect(confirmExpert).toHaveBeenCalledExactlyOnceWith('fixture')
-      expect(request).toHaveBeenCalledTimes(2)
+      expect(confirmExpert).toHaveBeenCalledExactlyOnceWith({ talentId: '4', ticket: 'fixture', modelKey: 'model-key', modelExpiresAt: 4_000_000_000_000 })
+      expect(request).toHaveBeenCalledTimes(3)
     } finally { vi.unstubAllGlobals() }
   })
   it.each(['darwin', 'win32', 'linux'] as const)('keeps the %s preview fixed-size and sandboxed', (platform) => {

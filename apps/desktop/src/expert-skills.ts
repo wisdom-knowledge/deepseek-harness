@@ -43,27 +43,37 @@ export function hasExpertSkill(directory: string, bundled: string | undefined): 
  * @param origin - HTTPS origin already checked by the launch admission client.
  * @param ticket - Credential issued by this origin for the current launch.
  * @param request - Main-process transport or test fixture.
+ * @param reportFailure - Receives route and failure class for WebPro.
  */
-export async function updateExpertSkills(directory: string, origin: string, ticket: string, request = fetch): Promise<void> {
+export async function updateExpertSkills(directory: string, origin: string, ticket: string, request = fetch,
+  reportFailure?: (categories: Record<string, string>) => void): Promise<void> {
+  function invalid(route: string, message: string): never {
+    reportFailure?.({ route, kind: 'business' })
+    throw new Error(message)
+  }
   async function get(path: string, body?: object): Promise<unknown> {
     const response = await request(new URL(path, origin), {
       method: body ? 'POST' : 'GET', redirect: 'error', cache: 'no-store',
       headers: { Authorization: `Bearer ${ticket}`, 'Content-Type': 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(12_000),
-    })
+    }).catch((error: unknown) => { reportFailure?.({ route: path, kind: 'network' }); throw error })
+    if (!response.ok) reportFailure?.({ route: path, kind: 'http', status: String(response.status) })
     if (response.status === 401 || response.status === 403) throw new ExpertSkillAccessDenied()
     if (!response.ok) throw new Error(`Skill update HTTP ${response.status}`)
-    return response.json()
+    return response.json().catch(() => invalid(path, 'Invalid Skill JSON'))
   }
-  const { skills } = manifest.parse(await get('/v1/skills/manifest'))
+  const parsed = manifest.safeParse(await get('/v1/skills/manifest'))
+  if (!parsed.success) return invalid('/v1/skills/manifest', 'Invalid Skill manifest')
+  const { skills } = parsed.data
   const roots: string[] = []
   for (const [name, { version, sha256, objectKey }] of Object.entries(skills)) {
-    if (objectKey !== `${name}/${name}_${version}.zip`) throw new Error('Unexpected Skill object key')
+    if (objectKey !== `${name}/${name}_${version}.zip`) return invalid('/v1/skills/manifest', 'Unexpected Skill object key')
     const root = `${version}/${sha256}`
     const target = join(directory, root)
-    const data = archive.parse(await get('/v1/skills/package', { name, sha256 }))
-    const bytes = Buffer.from(data.zip, 'base64')
-    if (createHash('sha256').update(bytes).digest('hex') !== sha256) throw new Error('Skill digest mismatch')
+    const data = archive.safeParse(await get('/v1/skills/package', { name, sha256 }))
+    if (!data.success) return invalid('/v1/skills/package', 'Invalid Skill package')
+    const bytes = Buffer.from(data.data.zip, 'base64')
+    if (createHash('sha256').update(bytes).digest('hex') !== sha256) return invalid('/v1/skills/package', 'Skill digest mismatch')
     if (!existsSync(join(target, name, 'SKILL.md'))) {
       await install(target, name, bytes)
     }

@@ -43,6 +43,9 @@
       "path": "../../packages/core/session"
     },
     {
+      "path": "../../packages/llm/llm-retry"
+    },
+    {
       "path": "../../packages/session/session-persistence"
     },
     {

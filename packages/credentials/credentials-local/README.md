@@ -68,7 +68,7 @@ A key you save is usable by the next request that names it, and `describe` repor
 
 ### Where keys come from
 
-References listed in `processOnlyRefs` resolve only from the current provider instance. Setting one keeps its value in memory. Unsetting it also removes a legacy file entry. These references ignore inherited environment variables and dotenv files.
+References listed in `processOnlyRefs` resolve only from the current provider instance. Setting one keeps its value in memory. Unsetting it also removes a legacy file entry. These references ignore inherited environment variables and dotenv files. A `processExpiryRefs` entry maps a process-only key to another process-only reference holding its Unix deadline in milliseconds. Lookup drops the key when the deadline is missing, invalid or reached.
 
 Keys are resolved in one fixed order — the first place that has a value wins:
 

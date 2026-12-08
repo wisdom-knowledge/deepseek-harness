@@ -120,6 +120,23 @@ describe('layering and reads', () => {
     expect(await ctx.credentials.describe(KEY)).toEqual({ configured: true, source: 'file', writable: true, masked: '•'.repeat(5) })
   })
 
+  it('clears an expired process credential on lookup and accepts a newly issued one', async () => {
+    const ctx = await boot({ path: join(await tempDir(), '.credentials.yaml'), watch: false,
+      processOnlyRefs: [KEY, OTHER], processExpiryRefs: { [KEY]: OTHER } })
+    using clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    await ctx.credentials.set(KEY, 'missing-deadline')
+    expect(await ctx.credentials.resolve(KEY)).toBeUndefined()
+    await ctx.credentials.set(OTHER, '2000')
+    await ctx.credentials.set(KEY, 'first')
+    expect((await ctx.credentials.resolve(KEY))?.value).toBe('first')
+    clock.mockReturnValue(2000)
+    expect(await ctx.credentials.resolve(KEY)).toBeUndefined()
+    await ctx.credentials.set(OTHER, '3000')
+    expect((await ctx.credentials.describe(KEY)).configured).toBe(false)
+    await ctx.credentials.set(KEY, 'renewed')
+    expect((await ctx.credentials.resolve(KEY))?.value).toBe('renewed')
+  })
+
   it('lets the managed file win over a non-empty process environment', async () => {
     const dir = await tempDir()
     const path = join(dir, '.credentials.yaml')

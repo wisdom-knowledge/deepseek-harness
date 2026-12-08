@@ -4,7 +4,13 @@ DeepSeek Harness is an all-plugin Cordis agent harness. Read [docs/architecture.
 
 **千识与飞书接入。** 客户端及外部调用方统一走云函数，上游凭证仅存服务端，千识接口不对外暴露。停用云函数须阻断所有新请求及重试，禁止回退直连。
 
-**专家版 App 构建。** 用户要求「构建」专家版时，默认交付三个内部测试安装包。以公司仓库 `expert-desktop` 的目标提交为准，确认远端分支已指向该提交后立即执行 `gh workflow run windows.yml -R wisdom-knowledge/expert-desktop-builds`。同时从同一提交在本机启用专家版配置（见 [Desktop README](apps/desktop/README.zh.md)），依次执行 `pnpm run package:desktop:mac:arm64:unsigned` 和 `pnpm run package:desktop:mac:x64:unsigned`。Windows 构建成功后，核对 artifact 名中的源码 SHA，下载并解压 EXE。将两份 DMG 和这份 EXE 一起归档到当前仓库根目录的 `desktop-builds/<版本号>/`，并向用户交付该本地目录。Git 忽略整个归档目录。
+**飞书技术设计画板。** 章节开头使用原生画板，遵循[画板风格参考](https://meetchances.feishu.cn/wiki/JlwOw8osAiQPDOkM7yCcBpAUnec)。架构图按职责横向分区，环境与版本对照并排；同类组件用同一浅色，节点用短名，箭头标明调用或数据。业务流程按责任方或阶段分泳道，标出成功、失败和重试；跨组件调用用黑白 UML 时序图，以角色图标、编号消息和条件框表达。图中区分已实现与规划。重绘时复用原画板，逐张检查飞书实际预览中的文字、箭头与分支。[项目示例](https://meetchances.feishu.cn/wiki/U8BRwZ2tNipj4DkdliBcKONendb#doxcnXdSE5CbaXfxgogc1hkXLFd)
+
+**专家版云函数。** 本地联调和内测包只连测试环境，正式包只连生产环境。每个 App 版本固定 API 主版本。破坏兼容的变更新增路径（如 `/v2`），保留在用的 `/v1`。新旧 App 在测试环境联调通过后，先上线并验收并行路由，再分发新版 App。见[环境与版本隔离设计](https://meetchances.feishu.cn/wiki/U8BRwZ2tNipj4DkdliBcKONendb#doxcnXdSE5CbaXfxgogc1hkXLFd)。
+
+**同一版本共用代码。** 正式和测试环境使用同一份 App 与云函数源码、相同的版本路由和业务逻辑。所有环境差异通过环境变量配置，包括网关、飞书表、TOS 桶、凭证引用、应用标识和数据目录。桌面打包只固化公开配置，云函数按部署环境读取配置。测试数据只用于验收，业务代码不得写死记录号或使用测试专用领 Key 流程。
+
+**专家版 App 构建。** 用户要求「构建」专家版时，默认交付三个内部测试安装包。以公司仓库 `expert-desktop` 的目标提交为准，确认远端分支已指向该提交，且三端目标环境、网关与 API 主版本匹配后执行 `gh workflow run windows.yml -R wisdom-knowledge/expert-desktop-builds`。同时从同一提交在本机启用专家版配置（见 [Desktop README](apps/desktop/README.zh.md)），依次执行 `pnpm run package:desktop:mac:arm64:unsigned` 和 `pnpm run package:desktop:mac:x64:unsigned`。Windows 构建成功后，核对 artifact 名中的源码 SHA，下载并解压 EXE。将两份 DMG 和这份 EXE 一起归档到当前仓库根目录的 `desktop-builds/<版本号>/`，并向用户交付该本地目录。Git 忽略整个归档目录。
 
 ## Pre-stable APIs and released Session data
 

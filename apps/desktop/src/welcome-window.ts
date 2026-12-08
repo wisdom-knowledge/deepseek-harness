@@ -5,8 +5,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, ipcMain, net, shell, type BrowserWindowConstructorOptions, type IpcMainInvokeEvent } from 'electron'
 import type { DesktopLocale } from './locale.ts'
-import { requestExpertKey } from './expert-gate.ts'
-import { EXPERT_DESKTOP_NAME, EXPERT_PROJECTS_URL, WELCOME_IPC, type WelcomeOperations } from './welcome-api.ts'
+import { requestExpertKey, type ExpertAccess } from './expert-gate.ts'
+import type { ExpertApm } from './expert-apm.ts'
+import { expertMessages } from './expert-locale.ts'
+import { EXPERT_DESKTOP_NAME, EXPERT_PROJECTS_URL, WELCOME_IPC, type ExpertGateIssue, type WelcomeOperations } from './welcome-api.ts'
 
 /**
  * Resolve the fixed-size welcome window's native material and controls.
@@ -59,7 +61,11 @@ let disposeActiveHandlers: (() => void) | undefined
  */
 export async function openWelcomeWindow(locale: DesktopLocale, operations: Omit<WelcomeOperations, 'confirmExpert'> & {
   expertCloudOrigin?: string | undefined
-  confirmExpert?: (apiKey: string) => Promise<void>
+  expertDeviceToken?: string | undefined
+  apm?: ExpertApm | undefined
+  expertProductName?: string | undefined
+  expertEnvironment?: 'test' | 'production' | undefined
+  confirmExpert?: (access: ExpertAccess) => Promise<void>
 }): Promise<BrowserWindow> {
   const options = welcomeWindowOptions(process.platform, locale)
   const confirmExpert = operations.confirmExpert
@@ -68,10 +74,11 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Omit<
     options.height = 406
     options.backgroundColor = '#ffffff'
     delete options.vibrancy
-    options.title = EXPERT_DESKTOP_NAME
+    options.title = operations.expertProductName ?? EXPERT_DESKTOP_NAME
     options.webPreferences?.additionalArguments?.push('--dsh-expert-desktop')
   }
   const window = new BrowserWindow(options)
+  if (operations.expertProductName) window.on('page-title-updated', event => event.preventDefault())
   disposeActiveHandlers?.()
   let active = true
   const disposeHandlers = (): void => {
@@ -91,14 +98,53 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Omit<
       throw new Error('desktop welcome: rejected action from an unowned frame')
     }
   }
+  let submissions = 0
   if (confirmExpert !== undefined) ipcMain.handle(WELCOME_IPC.expertConfirm, async (event, uuid: unknown, talentId: unknown) => {
     assertSender(event)
-    const admission = await requestExpertKey(uuid, talentId, operations.expertCloudOrigin,
-      (url, options) => net.fetch(url instanceof URL ? url.href : url, options))
-    if ('issue' in admission) return admission.issue
-    assertSender(event)
-    await confirmExpert(admission.apiKey)
-    return null
+    const apm = operations.apm
+    apm?.identify(talentId)
+    const attempt = ++submissions
+    const startedAt = performance.now()
+    const phase = attempt === 1 ? 'first' : 'retry'
+    apm?.event('expert_entry_submit', { phase })
+    let issue: ExpertGateIssue | null = 'workspace'
+    try {
+      const trace = (message: string): void => {
+        if (operations.expertEnvironment === 'test' && active && !window.isDestroyed()) {
+          window.webContents.send(WELCOME_IPC.expertRequest, message)
+        }
+      }
+      const admission = await requestExpertKey(uuid, talentId, operations.expertCloudOrigin,
+        async (url, options) => {
+          const target = url instanceof URL ? url.href : String(url)
+          const label = `POST ${target}`
+          const started = performance.now()
+          trace(label)
+          try {
+            const response = await net.fetch(target, options)
+            if (!response.ok) apm?.event('expert_cloud_error', { route: 'claim-key', kind: 'http', status: String(response.status) })
+            trace(`${label} → HTTP ${response.status} (${Math.round(performance.now() - started)} ms)`)
+            return response
+          } catch (error) {
+            apm?.event('expert_cloud_error', { route: 'claim-key', kind: 'network' })
+            trace(`${label} → 未收到 HTTP 响应 (${Math.round(performance.now() - started)} ms)`)
+            throw error
+          }
+        }, operations.expertDeviceToken)
+      if ('issue' in admission) {
+        issue = admission.issue
+        if (admission.businessFailure) apm?.event('expert_cloud_error', { route: 'claim-key', kind: 'business', code: issue })
+        return issue
+      }
+      assertSender(event)
+      await confirmExpert(admission.access)
+      issue = null
+      return null
+    } finally {
+      apm?.event('expert_entry_result', { phase, result: issue ? 'failure' : 'success',
+        ...(issue ? { code: issue, message: expertMessages.issues[issue] } : {}),
+      }, { duration_ms: Math.round(performance.now() - startedAt) })
+    }
   })
   ipcMain.handle(WELCOME_IPC.analyticsEnabled, (event) => {
     assertSender(event)
@@ -144,7 +190,9 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Omit<
   })
   window.webContents.on('will-navigate', (event) => { event.preventDefault() })
   try {
-    await window.loadFile(join(app.getAppPath(), 'renderer', 'welcome.html'))
+    const file = join(app.getAppPath(), 'renderer', 'welcome.html')
+    if (operations.expertEnvironment === 'test') await window.loadFile(file, { query: { environment: 'test' } })
+    else await window.loadFile(file)
   } catch (error) {
     disposeHandlers()
     if (!window.isDestroyed()) window.destroy()
@@ -153,6 +201,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Omit<
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- Another window can replace ownership during loadFile.
   if (active && !window.isDestroyed()) {
     window.show()
+    operations.apm?.pageview('welcome')
     void operations.analytics?.('auth_page_view', {})
   }
   return window

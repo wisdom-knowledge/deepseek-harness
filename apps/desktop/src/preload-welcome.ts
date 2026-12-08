@@ -2,11 +2,14 @@ import type { AccountView, SignInAttemptId } from '@deepseek-ai/dsh-deepseek-acc
 /** Localized welcome copy and write-only credential actions. */
 
 import { contextBridge, ipcRenderer } from 'electron'
+import { observeExpertRendererErrors } from './preload-expert-errors.ts'
 import { resolveDesktopLocale } from './locale.ts'
 import { WELCOME_IPC, type ExpertGateIssue, type WelcomeApi, type WelcomeNotice, type WelcomeSaveResult } from './welcome-api.ts'
 
 const prefix = '--dsh-welcome-locale='
+if (process.isMainFrame && process.argv.includes('--dsh-expert-desktop')) observeExpertRendererErrors()
 const locale = process.argv.find(argument => argument.startsWith(prefix))?.slice(prefix.length)
+ipcRenderer.on(WELCOME_IPC.expertRequest, (_event, message: string) => { console.info('[云函数]', message) })
 if (locale === undefined) throw new Error('desktop welcome: missing window locale')
 const api: WelcomeApi = {
   ...resolveDesktopLocale(locale),

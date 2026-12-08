@@ -15,7 +15,7 @@ export interface DesktopElectronBuilderConfig {
     { readonly from: string, readonly to: 'dsh', readonly filter: readonly ['**/*'] },
     { readonly from: string, readonly to: 'dsh/node_modules', readonly filter: readonly ['**/*'] },
   ]
-  readonly extraMetadata: { readonly dshDesktopAppId: string }
+  readonly extraMetadata: { readonly dshDesktopAppId: string, readonly expertEnvironment?: 'test' | 'production', readonly expertCloudOrigin?: string, readonly expertApmToken?: string }
   readonly asarUnpack: readonly string[]
   readonly extraResources: ReadonlyArray<{
     readonly from: string

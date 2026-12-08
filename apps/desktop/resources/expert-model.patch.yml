@@ -4,11 +4,14 @@
     trajectory: !!js 'process.env.DSH_EXPERT_TRAJECTORY_ORIGIN ? { origin: process.env.DSH_EXPERT_TRAJECTORY_ORIGIN, directory: process.env.DSH_EXPERT_TRAJECTORY_DIR, retryMs: 30000 } : undefined'
 - id: credentials
   config:
-    processOnlyRefs: [TRUE_SOTA_API_KEY]
+    processOnlyRefs: [TRUE_SOTA_API_KEY, DSH_EXPERT_CLOUD_TICKET, DSH_EXPERT_KEY_EXPIRES_AT]
+    processExpiryRefs:
+      TRUE_SOTA_API_KEY: DSH_EXPERT_KEY_EXPIRES_AT
+      DSH_EXPERT_CLOUD_TICKET: DSH_EXPERT_KEY_EXPIRES_AT
 - id: agent-default-model
   config:
     provider: true-sota
-    model: gpt-6.1-sol
+    model: !!js 'process.env.DSH_EXPERT_MODEL_ID'
 - id: llm-pi-ai
   config:
     providers:
@@ -16,9 +19,9 @@
         displayName: TrueSOTA
         apiKeyEnv: TRUE_SOTA_API_KEY
         api: openai-responses
-        baseURL: !!js process.env.DSH_EXPERT_MODEL_BASE_URL
+        baseURL: https://true-sota.com/v1
         models:
-          - id: gpt-6.1-sol
+          - id: !!js 'process.env.DSH_EXPERT_MODEL_ID'
             input: [text, image]
 - id: llm-deepseek
   disabled: true

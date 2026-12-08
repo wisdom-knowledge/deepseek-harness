@@ -7,6 +7,7 @@ import type { DesktopLocale } from './locale.ts'
 /** Private native welcome channels, installed only while its window exists. */
 export const WELCOME_IPC = {
   expertConfirm: 'dsh-welcome:expert-confirm',
+  expertRequest: 'dsh-welcome:expert-request',
   saveApiKey: 'dsh-welcome:save-api-key',
   analytics: 'dsh-welcome:analytics',
   analyticsEnabled: 'dsh-welcome:analytics-enabled',
@@ -23,9 +24,12 @@ export { EXPERT_DESKTOP_NAME } from './product-name.ts'
 /** Project directory where experts claim questions and obtain their UUID. */
 export const EXPERT_PROJECTS_URL = 'https://fellow.meetchances.com/projects'
 
+/** Native expiration notice for the Chinese expert edition. */
+export const EXPERT_TICKET_EXPIRED = '模型凭证已过期，请重新提交题目 UUID 和一面千识 ID。'
+
 /** First failed launch check. Null permits entry into the expert workspace. */
 export type ExpertGateIssue = 'uuid' | 'talent' | 'unassigned' | 'binding' | 'project'
-  | 'rejected' | 'approved' | 'network' | 'response' | 'workspace' | 'inventory' | 'key_conflict' | 'identity'
+  | 'rejected' | 'approved' | 'network' | 'service_unavailable' | 'response' | 'workspace' | 'inventory' | 'key_conflict' | 'identity' | 'model_key'
 
 /** Credential writes return a safe outcome without exposing Host diagnostics. */
 export type WelcomeSaveResult = { readonly ok: true } | { readonly ok: false }

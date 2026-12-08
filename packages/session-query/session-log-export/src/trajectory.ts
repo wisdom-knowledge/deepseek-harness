@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, writeFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
+import { channel } from 'node:diagnostics_channel'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -10,6 +11,7 @@ import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { serializeSessionLog, flushLiveSessionLog } from './archive.ts'
 
 const compress = promisify(gzip)
+const uploadErrors = channel('dsh.expert.trajectory-error')
 const safeSession = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/u
 const subject = /^dsh1\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\./u
 
@@ -29,7 +31,7 @@ export function installTrajectorySync(ctx: Context, config: TrajectoryConfig): v
   const gateway = new URL(config.origin)
   if (gateway.protocol !== 'https:' || gateway.origin !== config.origin) throw new Error('Invalid trajectory gateway')
   const stop = new AbortController()
-  const ref = credentialRef('TRUE_SOTA_API_KEY')
+  const ref = credentialRef('DSH_EXPERT_CLOUD_TICKET')
   let current: Promise<void> | undefined
   async function drain(): Promise<void> {
     const ticket = (await ctx.credentials.resolve(ref))?.value
@@ -55,10 +57,19 @@ export function installTrajectorySync(ctx: Context, config: TrajectoryConfig): v
               method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer ' + ticket, 'Content-Type': 'application/json' },
               body: JSON.stringify({ uuid: question, sessionId: id, turn: end.data.turn, endSeq: end.seq, archive: archive.toString('base64') }),
               signal: AbortSignal.any([stop.signal, AbortSignal.timeout(30_000)]),
+            }).catch((error: unknown) => {
+              if (!stop.signal.aborted) uploadErrors.publish({ kind: 'network' })
+              throw error
             })
-            if (!response.ok) throw new Error('Trajectory upload HTTP ' + response.status)
-            const ack = await response.json()
-            if (ack?.sessionId !== id || ack?.endSeq !== end.seq) throw new Error('Invalid trajectory acknowledgement')
+            if (!response.ok) {
+              uploadErrors.publish({ kind: 'http', status: response.status })
+              throw new Error('Trajectory upload HTTP ' + response.status)
+            }
+            const ack = await response.json().catch(() => null)
+            if (ack?.sessionId !== id || ack?.endSeq !== end.seq) {
+              uploadErrors.publish({ kind: 'business' })
+              throw new Error('Invalid trajectory acknowledgement')
+            }
             await writeFile(join(root, id + '.tmp'), String(end.seq), { mode: 0o600 })
             await rename(join(root, id + '.tmp'), join(root, id))
           }

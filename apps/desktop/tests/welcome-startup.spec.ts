@@ -193,6 +193,8 @@ it('creates no expert workspace before confirmation, including during startup an
   state.windowOptions = undefined
   state.expertAppData = mkdtempSync(join(tmpdir(), 'expert-startup-'))
   vi.stubEnv('DSH_EXPERT_MODEL_FILE', import.meta.filename)
+  const readConfig = vi.fn(async () => Response.json({ modelId: 'alternate-model' }))
+  vi.stubGlobal('fetch', readConfig)
   vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', '/runtime/primary-runtime')
   vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
   const reading = Promise.withResolvers<undefined>()
@@ -209,6 +211,7 @@ it('creates no expert workspace before confirmation, including during startup an
     expect(state.windowOptions).toBeUndefined()
     expect(state.loadWorkspace).not.toHaveBeenCalled()
     expect(state.showWorkspace).not.toHaveBeenCalled()
+    expect(readConfig).toHaveBeenCalledOnce()
   } finally {
     reading.resolve(undefined)
     rmSync(state.expertAppData, { recursive: true, force: true })

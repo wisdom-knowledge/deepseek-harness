@@ -64,6 +64,8 @@ export const CREDENTIALS_FILENAME = '.credentials.yaml'
 export interface Config {
   /** References supplied for the lifetime of this provider, without disk or environment fallback. */
   processOnlyRefs?: string[]
+  /** For each expiring process credential, the process reference holding its deadline in Unix milliseconds. */
+  processExpiryRefs?: Record<string, string>
   /** Credentials document path; defaults to `.credentials.yaml` under the harness home. */
   path?: string
   /** Harness home used when `path` is omitted; defaults to `$DSH_HOME` or `~/.dsh`. */
@@ -533,6 +535,7 @@ function maskCredential(value: string): string {
 export class LocalCredentialProvider extends CredentialProvider {
   static Config: z<Config> = z.object({
     processOnlyRefs: z.array(z.string()),
+    processExpiryRefs: z.dict(z.string()),
     path: z.string(),
     dshHome: z.string(),
     watch: z.boolean().default(true),
@@ -570,6 +573,11 @@ export class LocalCredentialProvider extends CredentialProvider {
     // Programmatic construction may bypass Schemastery normalization; resolve
     // the same defaults in one explicit step either way.
     this.spec = resolveSpec(config)
+    for (const [key, expiry] of Object.entries(config.processExpiryRefs ?? {})) {
+      if (key === expiry || !config.processOnlyRefs?.includes(key) || !config.processOnlyRefs.includes(expiry)) {
+        throw new Error('credentials-local: expiring credentials and their deadlines require distinct process-only references')
+      }
+    }
   }
 
   /** The inherited-environment value for a reference, or `undefined` when empty or unset. */
@@ -639,9 +647,21 @@ export class LocalCredentialProvider extends CredentialProvider {
     }
   }
 
+  private processValue(ref: CredentialRef): string | undefined {
+    const deadlineRef = this.config.processExpiryRefs?.[ref]
+    if (deadlineRef !== undefined) {
+      const deadline = Number(this.processValues.get(deadlineRef))
+      if (!Number.isSafeInteger(deadline) || deadline <= Date.now()) {
+        if (this.processValues.delete(ref)) this.notifyUpdated(ref)
+        return undefined
+      }
+    }
+    return this.processValues.get(ref)
+  }
+
   override resolve(ref: CredentialRef): Promise<ResolvedCredential | undefined> {
     if (this.config.processOnlyRefs?.includes(ref)) {
-      const value = this.processValues.get(ref)
+      const value = this.processValue(ref)
       return Promise.resolve(value === undefined ? undefined : { value, source: 'process' })
     }
     const stored = this.values.get(ref)
@@ -655,7 +675,7 @@ export class LocalCredentialProvider extends CredentialProvider {
 
   override describe(ref: CredentialRef): Promise<CredentialInfo> {
     if (this.config.processOnlyRefs?.includes(ref)) {
-      const value = this.processValues.get(ref)
+      const value = this.processValue(ref)
       return Promise.resolve(value === undefined ? { configured: false, writable: true }
         : { configured: true, source: 'process', writable: true, masked: maskCredential(value) })
     }

@@ -2,14 +2,19 @@
 
 import { installFileActions } from './file-actions.ts'
 import { hasExpertSkill, updateExpertSkills, ExpertSkillAccessDenied } from './expert-skills.ts'
+import { expertTicketDeadline, loadExpertTicket, saveExpertTicket } from './expert-ticket.ts'
+import type { ExpertAccess } from './expert-gate.ts'
+import { createExpertApm, type ExpertApm } from './expert-apm.ts'
+import { EXPERT_TICKET_EXPIRED } from './welcome-api.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
 import { DesktopUpdateSettings, type DesktopUpdateConfigVersion } from './update-settings.ts'
 import { isDesktopUpdateChannel } from './settings-file.ts'
 import type { ProductEventMap, ProductEvent } from '@deepseek-ai/dsh-client-product-analytics/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
-import { access, readFile, writeFile } from 'node:fs/promises'
-import { existsSync, mkdirSync } from 'node:fs'
+import { access, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { fetchExpertConfig, resolveExpertEnvironment } from './expert-environment.ts'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -21,6 +26,7 @@ import {
   Menu,
   powerMonitor,
   nativeImage,
+  net,
   nativeTheme,
   protocol,
   session,
@@ -52,7 +58,7 @@ import { pruneCrashReports, RendererConsoleTail, writeCrashReport, type CrashRep
 import { OperationJournal } from './operation-journal.ts'
 import { runOperationReportJob, type OperationReportJobResult } from './operation-report-job.ts'
 import { openWelcomeWindow } from './welcome-window.ts'
-import { EXPERT_DESKTOP_NAME, WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
+import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'
 import { connectDesktopWelcome, type DesktopWelcomeBackend } from './welcome-backend.ts'
 import { DesktopUpdateJournal } from './update-journal.ts'
 import { DesktopUpdatePreparationError } from './update-error.ts'
@@ -94,12 +100,25 @@ const rendererConsole = new RendererConsoleTail()
 
 const expertEdition = app.isPackaged ? existsSync(join(process.resourcesPath, 'expert-model.patch.yml'))
   : process.env.DSH_EXPERT_EDITION === '1' || process.env.DSH_EXPERT_MODEL_FILE !== undefined
-if (expertEdition) {
+const expertDeployment = expertEdition ? (() => {
+  if (!app.isPackaged) return resolveExpertEnvironment(process.env.DSH_EXPERT_ENVIRONMENT, process.env.DSH_EXPERT_CLOUD_ORIGIN)
+  const metadata = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8'))
+  if (!metadata.expertEnvironment || !metadata.expertCloudOrigin) throw new Error('Missing packaged expert environment')
+  return resolveExpertEnvironment(metadata.expertEnvironment, metadata.expertCloudOrigin)
+})() : undefined
+const expertCloudOrigin = expertDeployment?.origin
+let expertApm: ExpertApm | undefined
+const testDevicePath = join(app.getPath('appData'), '智能知识出题助手-测试', 'device-grant')
+const expertDeviceToken = expertDeployment?.environment === 'test' ? process.env.DSH_TEST_DEVICE_TOKEN
+  ?? (existsSync(testDevicePath) ? readFileSync(testDevicePath, 'utf8').trim() : undefined) : undefined
+delete process.env.DSH_TEST_DEVICE_TOKEN
+if (expertDeployment) {
   // Existing expert installations store settings and sessions under the original directory name.
-  const data = (!app.isPackaged && process.env.DSH_DESKTOP_USER_DATA_DIR) || join(app.getPath('appData'), '智能知识出题助手')
+  const data = join((!app.isPackaged && process.env.DSH_DESKTOP_USER_DATA_DIR) || app.getPath('appData'), expertDeployment.profileName)
   mkdirSync(data, { recursive: true, mode: 0o700 })
-  app.setName(EXPERT_DESKTOP_NAME)
+  app.setName(expertDeployment.productName)
   app.setPath('userData', data)
+  app.setPath('sessionData', data)
 }
 let windowsLanguage: string | undefined = readDesktopLocaleCache(app.getPath('userData'))
 
@@ -204,6 +223,7 @@ function persistCrashReport(error: unknown, source: CrashReportSource): Promise<
 }
 
 function reportFatal(error: unknown, source: CrashReportSource): void {
+  if (error instanceof Error) expertApm?.error(source, error.name, error.message, error.stack)
   console.error(error)
   if (shuttingDown) {
     // No dialog during shutdown, but the report still records what failed on the way out.
@@ -415,6 +435,14 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
 }
 
 async function main(): Promise<void> {
+  if (expertDeployment) {
+    const token = app.isPackaged ? JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')).expertApmToken
+      : process.env.DSH_EXPERT_APM_TOKEN
+    if (typeof token === 'string' && token.trim()) expertApm = createExpertApm(token.trim(), expertDeployment.environment, displayedVersion(),
+      (url, init) => net.fetch(url, init))
+    else console.warn('Expert APM disabled: DSH_EXPERT_APM_TOKEN missing')
+    app.on('before-quit', () => expertApm?.flush())
+  }
   if (expertEdition) nativeTheme.themeSource = 'light'
   const desktopSettings = await readDesktopSettings(app.getPath('userData'))
   void pruneCrashReports(app.getPath('logs'))
@@ -429,6 +457,10 @@ async function main(): Promise<void> {
   const paths = resolveDesktopPaths(expertHome)
   const publishedSkills = join(app.getPath('userData'), 'published-skills')
   let skillUpdate: Promise<void> | undefined
+  const ticketFile = join(app.getPath('userData'), 'expert-ticket.enc')
+  let activeTicket: string | undefined
+  let expiryTimer: NodeJS.Timeout | undefined
+  let restoreTicket: Promise<void> | undefined
   const development = !app.isPackaged
   const primaryRuntime = development
     ? developmentPrimaryRuntime()
@@ -446,15 +478,17 @@ async function main(): Promise<void> {
     return result.environment
   })
   let hostEnvironment: NodeJS.ProcessEnv = process.env
+  let expertConfig: Awaited<ReturnType<typeof fetchExpertConfig>> | undefined
   const prepareHostEnvironment = async (): Promise<void> => {
     const environment = await loginShell
+    if (expertCloudOrigin !== undefined) expertConfig ??= await fetchExpertConfig(expertCloudOrigin, displayedVersion())
     hostEnvironment = expertHome === undefined ? environment : {
       ...environment,
       DSH_HOME: expertHome,
+      DSH_EXPERT_MODEL_ID: expertConfig?.modelId,
       DSH_EXPERT_TRAJECTORY_ORIGIN: expertCloudOrigin ?? '',
       DSH_EXPERT_TRAJECTORY_DIR: join(expertHome, 'trajectory-sync'),
       DSH_PUBLISHED_SKILL_DIR: publishedSkills,
-      DSH_EXPERT_MODEL_BASE_URL: expertCloudOrigin ? new URL('/v1', expertCloudOrigin).href : 'https://unconfigured.invalid/v1',
       ...(expertSkillsDir !== undefined && existsSync(expertSkillsDir) ? { DSH_BUNDLED_SKILL_DIR: expertSkillsDir } : {}),
     }
   }
@@ -463,6 +497,11 @@ async function main(): Promise<void> {
   let workspaceRecovery: Promise<void> | undefined
   let mainWindow: BrowserWindow | undefined
   let welcomeWindow: BrowserWindow | undefined
+  ipcMain.on('dsh:expert-js-error', (event, name, message, stack) => {
+    if (event.senderFrame !== event.sender.mainFrame || typeof name !== 'string' || typeof message !== 'string') return
+    const page = event.sender === welcomeWindow?.webContents ? 'welcome' : event.sender === mainWindow?.webContents ? 'workspace' : undefined
+    if (page) expertApm?.error(page, name, message, typeof stack === 'string' ? stack : undefined)
+  })
   const installFileDrag = (): (() => Promise<void>) => installDesktopFileDrag(
     event => assertProductSender(event),
     (address, signal) => {
@@ -607,7 +646,7 @@ async function main(): Promise<void> {
       primaryRuntime,
       packageManager: resources,
       frameReceiverPath: resources.frameReceiverPath,
-      channels: [textures.channel],
+      channels: [textures.channel, ...(expertApm ? [expertApm.channel] : [])],
       onFailure(error) {
         void textures.dispose().catch((closeError: unknown) => { console.error('Shared texture cleanup failed', closeError) })
         onFailure(error)
@@ -632,6 +671,10 @@ async function main(): Promise<void> {
         injections = ready.injections
         welcomeBackend = connectDesktopWelcome(ready.url, cookie)
         if (expertEdition) {
+          activeTicket = undefined
+          clearTimeout(expiryTimer)
+          restoreTicket = undefined
+          skillUpdate = undefined
           expertConfirmed = false
           mainWindow?.destroy()
           await welcomeBackend.clearExpertModel()
@@ -787,10 +830,6 @@ async function main(): Promise<void> {
   }
 
   const manifest: unknown = JSON.parse(await readFile(join(app.getAppPath(), 'package.json'), 'utf8'))
-  const expertCloudOrigin = app.isPackaged
-    ? manifest && typeof manifest === 'object' && 'expertCloudOrigin' in manifest && typeof manifest.expertCloudOrigin === 'string'
-      ? manifest.expertCloudOrigin : undefined
-    : process.env.DSH_EXPERT_CLOUD_ORIGIN
   const channelSettings = new DesktopUpdateSettings(app.getPath('userData'))
   const initialChannel = await channelSettings.load()
   let configVersion: DesktopUpdateConfigVersion = initialChannel.kind === 'ready' ? initialChannel.configVersion : '0'
@@ -1065,6 +1104,10 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return updatePresentation(updates.state)
   })
+  ipcMain.handle(DESKTOP_IPC.expertAvailableVersion, (event) => {
+    assertProductSender(event)
+    return expertConfig?.availableVersion ?? null
+  })
   ipcMain.handle(DESKTOP_IPC.deviceInfo, (event) => {
     assertProductSender(event)
     return readDeviceInfo()
@@ -1301,7 +1344,7 @@ async function main(): Promise<void> {
     : join(process.resourcesPath, 'icon.png')
   const credits = buildDetails()
   app.setAboutPanelOptions({
-    applicationName: expertEdition ? EXPERT_DESKTOP_NAME : 'DeepSeek Harness',
+    applicationName: expertDeployment?.productName ?? 'DeepSeek Harness',
     applicationVersion: displayedVersion(),
     ...(credits === undefined ? {} : { credits }),
     // The release has no separate build number; omit Electron's bundle version.
@@ -1533,6 +1576,7 @@ async function main(): Promise<void> {
     if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())
     if (activate) window.show()
     else window.showInactive()
+    expertApm?.pageview('workspace')
     const wasInWorkspace = enteredWorkspace
     enteredWorkspace = true
     if (!wasInWorkspace) refreshApplicationMenu()
@@ -1551,6 +1595,67 @@ async function main(): Promise<void> {
     }
   }
   let openingWelcome: Promise<void> | undefined
+  const expireExpert = async (ticket: string): Promise<void> => {
+    if (activeTicket !== ticket || quitting) return
+    activeTicket = undefined
+    expertConfirmed = false
+    skillUpdate = undefined
+    await welcomeBackend?.clearExpertModel()
+    await rm(ticketFile, { force: true })
+    await showWelcome()
+    mainWindow?.destroy()
+    enteredWorkspace = false
+    await dialog.showMessageBox({ type: 'info', message: EXPERT_TICKET_EXPIRED })
+  }
+  const activateExpert = async (access: ExpertAccess, persist: boolean): Promise<void> => {
+    if (!welcomeBackend || !expertCloudOrigin) throw new Error('Expert cloud unavailable')
+    const { ticket, modelKey, modelExpiresAt } = access
+    expertApm?.identify(access.talentId ?? ticket.split('.')[2])
+    const expiresAt = Math.min(expertTicketDeadline(ticket), modelExpiresAt)
+    if (expiresAt <= Date.now()) throw new Error('Expired expert ticket')
+    activeTicket = ticket
+    clearTimeout(expiryTimer)
+    try {
+      await welcomeBackend.provisionExpertModel(ticket, modelKey, expiresAt)
+      if (persist) await saveExpertTicket(ticketFile, expertCloudOrigin, access)
+      const expire = (): void => { void expireExpert(ticket).catch((error) => { reportFatal(error, 'main') }) }
+      expiryTimer = setTimeout(expire, Math.max(0, expiresAt - Date.now()))
+      expiryTimer.unref()
+      const localSkillsReady = hasExpertSkill(publishedSkills, expertSkillsDir)
+      skillUpdate ??= updateExpertSkills(publishedSkills, expertCloudOrigin, ticket, fetch,
+        categories => expertApm?.event('expert_cloud_error', categories)).catch(async (error: unknown) => {
+        if (activeTicket !== ticket) return
+        if (error instanceof ExpertSkillAccessDenied) {
+          expertConfirmed = false
+          activeTicket = undefined
+          await rm(ticketFile, { force: true })
+          mainWindow?.destroy()
+          quitWithoutConfirmation()
+          return
+        }
+        console.warn('Expert Skill update failed', error)
+        if (!localSkillsReady) { skillUpdate = undefined; throw error }
+        if (!quitting) await dialog.showMessageBox({ type: 'warning', message: locale.messages.skillUpdateUnavailable })
+      })
+      if (!localSkillsReady) {
+        await skillUpdate
+        if (!hasExpertSkill(publishedSkills, expertSkillsDir)) throw new Error('No usable expert Skill')
+      }
+      if (activeTicket !== ticket || quitting) throw new Error('Expert activation stopped')
+      if (expiresAt <= Date.now()) { await expireExpert(ticket); throw new Error('Expired expert ticket') }
+      expertConfirmed = true
+      await enterWorkspace()
+    } catch (error) {
+      if (activeTicket === ticket) {
+        clearTimeout(expiryTimer)
+        activeTicket = undefined
+        expertConfirmed = false
+        mainWindow?.destroy()
+        await welcomeBackend.clearExpertModel()
+      }
+      throw error
+    }
+  }
   const showWelcome = (): Promise<void> => {
     if (quitting) return Promise.resolve()
     if (welcomeWindow !== undefined && !welcomeWindow.isDestroyed()) {
@@ -1561,41 +1666,10 @@ async function main(): Promise<void> {
     }
     openingWelcome ??= (async () => {
       welcomeWindow = await openWelcomeWindow(locale, {
-        ...(expertEdition ? { expertCloudOrigin, confirmExpert: async (apiKey: string) => {
-          if (!welcomeBackend) throw new Error('desktop welcome: backend unavailable')
-          try {
-            await welcomeBackend.provisionExpertModel(apiKey)
-            if (!expertCloudOrigin) throw new Error('Expert cloud origin missing')
-            const localSkillsReady = hasExpertSkill(publishedSkills, expertSkillsDir)
-            skillUpdate ??= updateExpertSkills(publishedSkills, expertCloudOrigin, apiKey).catch(async (error: unknown) => {
-              if (error instanceof ExpertSkillAccessDenied) {
-                expertConfirmed = false
-                mainWindow?.destroy()
-                quitWithoutConfirmation()
-                return
-              }
-              console.warn('Expert Skill update failed', error)
-              if (!localSkillsReady) { skillUpdate = undefined; throw error }
-              if (!quitting) await dialog.showMessageBox({ type: 'warning', message: locale.messages.skillUpdateUnavailable })
-            })
-            if (!localSkillsReady) {
-              await skillUpdate
-              if (!hasExpertSkill(publishedSkills, expertSkillsDir)) {
-                skillUpdate = undefined
-                throw new Error('No usable expert Skill')
-              }
-            }
-            if (quitting) return
-            expertConfirmed = true
-            await enterWorkspace()
-          }
-          catch (error) {
-            expertConfirmed = false
-            mainWindow?.destroy()
-            await welcomeBackend.clearExpertModel()
-            throw error
-          }
-        } } : {}),
+        ...(expertDeployment ? {
+          expertCloudOrigin, expertProductName: expertDeployment.productName, expertEnvironment: expertDeployment.environment,
+          expertDeviceToken, apm: expertApm,
+          confirmExpert: (access: ExpertAccess) => activateExpert(access, true) } : {}),
         analytics: track,
         analyticsEnabled: () => Promise.resolve(analyticsEnabled),
         takeNotice: () => {
@@ -1656,6 +1730,14 @@ async function main(): Promise<void> {
     writeDesktopLocaleCache(app.getPath('userData'), locale.id)
     windowsLanguage = locale.id
     refreshApplicationMenu()
+    if (expertEdition && expertCloudOrigin && !expertConfirmed) {
+      restoreTicket ??= loadExpertTicket(ticketFile, expertCloudOrigin).then(async (saved) => {
+        if (typeof saved === 'object') await activateExpert(saved, false)
+        else if (saved === 'expired') await dialog.showMessageBox({ type: 'info', message: EXPERT_TICKET_EXPIRED })
+      })
+      await restoreTicket
+      if (expertConfirmed || quitting) return
+    }
     const showEntry = expertEdition ? !expertConfirmed : needsWelcome(state)
     if (!enteredWorkspace && showEntry) {
       // A later login must retain its own activation policy instead of replaying startup focus.

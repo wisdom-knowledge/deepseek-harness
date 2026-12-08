@@ -22,6 +22,7 @@ function transport(preference?: string) {
     else if (method === 'productAnalytics/enabled') value = true
     else if (method === 'productAnalytics/report') value = undefined
     else if (method === 'credentials/set') keys.set(payload.args.ref, payload.args.value)
+    else if (method === 'credentials/unset') keys.delete(payload.args.ref)
     else value = Object.fromEntries(payload.args.refs.map(ref => [ref, { configured: keys.has(ref), writable: true }]))
     return Response.json({ type: 'server-response', rpcId, result: { ok: true, value } })
   })
@@ -32,6 +33,16 @@ const url = 'http://127.0.0.1:19387/'
 const cookie = 'dsh-auth-fixture=signed'
 
 describe('desktop welcome Web operations', () => {
+  it('provisions the supplier key and cloud ticket independently and removes both on expiry', async () => {
+    const host = transport()
+    const backend = connectDesktopWelcome(url, cookie, host.send)
+    await backend.provisionExpertModel('question-ticket', 'supplier-client-key', 2000)
+    expect(Object.fromEntries(host.keys)).toEqual({ TRUE_SOTA_API_KEY: 'supplier-client-key',
+      DSH_EXPERT_CLOUD_TICKET: 'question-ticket', DSH_EXPERT_KEY_EXPIRES_AT: '2000' })
+    await backend.clearExpertModel()
+    expect(host.keys.size).toBe(0)
+  })
+
   it.each(['light', 'dark', 'system'] as const)('reads the live %s theme in the existing settings request', async (preference) => {
     const host = transport()
     host.namespaces.push({ ns: 'ui-theme', value: { preference } })

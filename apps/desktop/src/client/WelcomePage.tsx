@@ -7,7 +7,7 @@ import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.ts
 import { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/client/StateDot.tsx'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import { EXPERT_DESKTOP_NAME, EXPERT_PROJECTS_URL, type ExpertGateIssue, type WelcomeApi } from '../welcome-api.ts'
-import { expertMessages as expert } from './expert-locale.ts'
+import { expertMessages as expert } from '../expert-locale.ts'
 
 type Page = 'entry' | 'key' | 'account'
 
@@ -22,11 +22,12 @@ export function ExpertWelcome({ confirm }: { confirm: NonNullable<WelcomeApi['co
   const [talent, setTalent] = useState('')
   const [issue, setIssue] = useState<ExpertGateIssue | null>(null)
   const pending = useRef(false)
+  const testEnvironment = new URLSearchParams(window.location.search).get('environment') === 'test'
 
   useEffect(() => {
     document.documentElement.lang = 'zh-CN'
-    document.title = EXPERT_DESKTOP_NAME
-  }, [])
+    document.title = testEnvironment ? expert.testHeading : EXPERT_DESKTOP_NAME
+  }, [testEnvironment])
 
   async function submit(event: SyntheticEvent) {
     event.preventDefault()
@@ -48,7 +49,7 @@ export function ExpertWelcome({ confirm }: { confirm: NonNullable<WelcomeApi['co
       <img className="expert-welcome-logo" src="assets/expert-company-logo.svg" alt={expert.brand} width="112" height="26" />
       <form id="expert-form" onSubmit={(event) => { void submit(event) }} aria-busy={busy}>
         <header>
-          <h1 id="expert-heading">{expert.heading}</h1>
+          <h1 id="expert-heading">{testEnvironment ? expert.testHeading : expert.heading}</h1>
           <p id="expert-claim-help">{expert.claimPrefix}<a href={EXPERT_PROJECTS_URL} target="_blank" rel="noopener noreferrer">{expert.projectsLink}</a>{expert.claimSuffix}</p>
         </header>
         <div className="expert-field">

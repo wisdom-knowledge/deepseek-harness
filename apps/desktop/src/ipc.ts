@@ -39,6 +39,7 @@ export const DESKTOP_IPC = {
   updatesChannelSet: 'dsh-desktop:updates-channel-set',
   updatesChannelChanged: 'dsh-desktop:updates-channel-changed',
   updatesStatus: 'dsh-desktop:updates-status',
+  expertAvailableVersion: 'dsh-desktop:expert-available-version',
   updatesOpen: 'dsh-desktop:updates-open',
   updatesPresentation: 'dsh-desktop:updates-presentation',
   nativeThemeSet: 'dsh-desktop:native-theme-set',
@@ -114,6 +115,8 @@ export interface DshDesktopProductApi {
   readonly updates: {
     readonly channels: DesktopChannelBridge
     status(): Promise<DesktopUpdatePresentation>
+    /** @returns The newer expert release detected at startup, or null when none is known. */
+    expertAvailableVersion(): Promise<string | null>
     open(): Promise<void>
     subscribe(listener: (state: DesktopUpdatePresentation) => void): () => void
   }

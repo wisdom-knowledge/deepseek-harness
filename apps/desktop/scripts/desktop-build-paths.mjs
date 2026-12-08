@@ -1,7 +1,7 @@
 /** Resolve target-owned Desktop outputs and shared package caches. */
 
 import { isAbsolute, join, resolve } from 'node:path'
-import { EXPERT_DESKTOP_NAME } from '../src/product-name.ts'
+import { resolveExpertEnvironment } from '../src/expert-environment.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
@@ -12,7 +12,8 @@ const SUPPORTED_TARGETS = new Set(['mac-arm64', 'mac-x64', 'win-x64'])
  * @returns {string} Product name used by the installer and macOS bundle.
  */
 export function desktopProductName(env) {
-  return env.DSH_EXPERT_EDITION === '1' || env.DSH_EXPERT_MODEL_FILE !== undefined ? EXPERT_DESKTOP_NAME : 'DeepSeek Harness'
+  return env.DSH_EXPERT_EDITION === '1' || env.DSH_EXPERT_MODEL_FILE !== undefined
+    ? resolveExpertEnvironment(env.DSH_EXPERT_ENVIRONMENT, env.DSH_EXPERT_CLOUD_ORIGIN).productName : 'DeepSeek Harness'
 }
 
 /**

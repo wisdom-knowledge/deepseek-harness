@@ -7,6 +7,7 @@
   "include": [
     "src/client",
     "src/welcome-api.ts",
+    "src/expert-locale.ts",
     "src/product-name.ts",
     "src/locale.ts"
   ],

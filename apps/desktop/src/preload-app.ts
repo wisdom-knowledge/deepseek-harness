@@ -78,6 +78,7 @@ function createProductApi(): DshDesktopProductApi {
         },
       },
       status: () => ipcRenderer.invoke(DESKTOP_IPC.updatesStatus) as Promise<DesktopUpdatePresentation>,
+      expertAvailableVersion: () => ipcRenderer.invoke(DESKTOP_IPC.expertAvailableVersion) as Promise<string | null>,
       open: () => ipcRenderer.invoke(DESKTOP_IPC.updatesOpen) as Promise<void>,
       subscribe(listener) {
         const handle = (_event: Electron.IpcRendererEvent, state: DesktopUpdatePresentation): void => { listener(state) }
@@ -91,6 +92,7 @@ function createProductApi(): DshDesktopProductApi {
 if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
   const expertVersion = process.argv.find(arg => arg.startsWith(EXPERT_VERSION_ARGUMENT))?.slice(EXPERT_VERSION_ARGUMENT.length)
   if (process.isMainFrame && expertVersion) {
+    observeExpertRendererErrors()
     contextBridge.exposeInMainWorld('__DSH_EXPERT_DESKTOP__', true)
     contextBridge.exposeInMainWorld('__DSH_EXPERT_VERSION__', expertVersion)
   }
@@ -144,3 +146,4 @@ if (location.protocol === `${SCHEME}:` && location.hostname === 'app') {
     onChange: (locale: string) => { ipcRenderer.send(DESKTOP_IPC.localeChanged, locale) },
   })
 }
+import { observeExpertRendererErrors } from './preload-expert-errors.ts'

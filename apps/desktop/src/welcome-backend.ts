@@ -16,8 +16,13 @@ export interface WelcomeState {
 
 /** Narrow operations available to the native welcome flow. */
 export interface DesktopWelcomeBackend {
-  /** @param apiKey - Packaged expert model credential. @returns after the Host stores the credential for its fixed route. */
-  provisionExpertModel(apiKey: string): Promise<void>
+  /**
+   * @param ticket - Question credential for cloud services.
+   * @param apiKey - TrueSOTA client key.
+   * @param expiresAt - Question ticket deadline in Unix milliseconds.
+   * @returns after Host provisioning.
+   */
+  provisionExpertModel(ticket: string, apiKey: string, expiresAt: number): Promise<void>
   /** Remove the previous launch credential, including a legacy file-backed value. */
   clearExpertModel(): Promise<void>
   /** @returns the current Host policy; every read observes live configuration. */
@@ -136,11 +141,15 @@ export function connectDesktopWelcome(
   return {
     account,
     read,
-    async provisionExpertModel(apiKey) {
+    async provisionExpertModel(ticket, apiKey, expiresAt) {
+      await invoke({ namespace: 'credentials', method: 'set', args: { ref: 'DSH_EXPERT_KEY_EXPIRES_AT', value: String(expiresAt) } })
+      await invoke({ namespace: 'credentials', method: 'set', args: { ref: 'DSH_EXPERT_CLOUD_TICKET', value: ticket } })
       await invoke({ namespace: 'credentials', method: 'set', args: { ref: 'TRUE_SOTA_API_KEY', value: apiKey } })
     },
     async clearExpertModel() {
       await invoke({ namespace: 'credentials', method: 'unset', args: { ref: 'TRUE_SOTA_API_KEY' } })
+      await invoke({ namespace: 'credentials', method: 'unset', args: { ref: 'DSH_EXPERT_CLOUD_TICKET' } })
+      await invoke({ namespace: 'credentials', method: 'unset', args: { ref: 'DSH_EXPERT_KEY_EXPIRES_AT' } })
     },
     async analyticsEnabled() {
       const enabled = await invoke({ namespace: 'productAnalytics', method: 'enabled', args: {} }, AbortSignal.timeout(1000))

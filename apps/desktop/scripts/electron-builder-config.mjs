@@ -1,4 +1,6 @@
 import { readInstallerLocales, renderInstallerStrings } from './installer-locales.mjs'
+import { expertApmToken } from './expert-apm-token.mjs'
+import { resolveExpertEnvironment } from '../src/expert-environment.ts'
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { sharedTextureAddonNames, verifySharedTextureAddons } from './verify-shared-texture.mjs'
 import { X509Certificate } from 'node:crypto'
@@ -53,7 +55,6 @@ export function createElectronBuilderConfig(
   hostArch = process.arch,
   preparedRuntime = undefined,
 ) {
-  const appId = resolveDesktopAppId(env)
   const targetPlatform = env.DSH_DESKTOP_TARGET_PLATFORM
   const resolvedPlatform = targetPlatform ?? hostPlatform
   const resolvedArch = env.DSH_DESKTOP_TARGET_ARCH ?? hostArch
@@ -62,6 +63,10 @@ export function createElectronBuilderConfig(
   }
   const unsigned = env.DSH_DESKTOP_UNSIGNED === '1'
   const expertEdition = env.DSH_EXPERT_EDITION === '1' || env.DSH_EXPERT_MODEL_FILE !== undefined
+  const expert = expertEdition ? resolveExpertEnvironment(env.DSH_EXPERT_ENVIRONMENT, env.DSH_EXPERT_CLOUD_ORIGIN) : undefined
+  const apmToken = expert ? expertApmToken(env) : undefined
+  if (expert && !apmToken) throw new Error('Expert Desktop packaging requires DSH_EXPERT_APM_TOKEN for WebPro 1003743')
+  const appId = resolveDesktopAppId(env) + (expert?.environment === 'test' ? '.test' : '')
   const expertSkillsDir = !expertEdition ? undefined
     : env.DSH_EXPERT_SKILLS_DIR ?? fileURLToPath(new URL('../resources/expert-skills', import.meta.url))
   if (expertSkillsDir !== undefined) {
@@ -127,10 +132,10 @@ export function createElectronBuilderConfig(
   const packaged = resolveDesktopBuildCommit(env)
   return {
     appId,
-    protocols: [{ name: productName, schemes: ['dsh'] }],
+    protocols: expert?.environment === 'test' ? [] : [{ name: productName, schemes: ['dsh'] }],
     extraMetadata: {
       dshDesktopAppId: appId,
-      ...(expertEdition ? { expertCloudOrigin: env.DSH_EXPERT_CLOUD_ORIGIN } : {}),
+      ...(expert ? { expertEnvironment: expert.environment, expertCloudOrigin: expert.origin, expertApmToken: apmToken } : {}),
       dshDesktopUpdateChannel: update?.channel ?? resolveDesktopUpdateChannel(env),
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },

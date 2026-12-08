@@ -821,6 +821,9 @@ importers:
         specifier: ^8.21.3
         version: 8.21.3
     devDependencies:
+      '@apmplus/web':
+        specifier: 2.10.3
+        version: 2.10.3
       '@deepseek-ai/dsh-app-boot':
         specifier: workspace:*
         version: link:../../packages/boot/app-boot
@@ -1020,6 +1023,9 @@ importers:
       '@deepseek-ai/dsh-fs-local':
         specifier: workspace:*
         version: link:../../packages/fs/fs-local
+      '@deepseek-ai/dsh-llm-retry':
+        specifier: workspace:*
+        version: link:../../packages/llm/llm-retry
       '@deepseek-ai/dsh-sandbox-policy':
         specifier: workspace:*
         version: link:../../packages/sandbox/sandbox-policy
@@ -22796,6 +22802,9 @@ packages:
       zod:
         optional: true
 
+  '@apmplus/web@2.10.3':
+    resolution: {integrity: sha512-UV4robvqJj2x2W74bb9VfvARB1FO78hF8WEzuSOH0kG7wkFcnt9ZjMwmpw4EeomrqqohpXnG1TA6+/7MpIAXAw==}
+
   '@asamuzakjp/css-color@5.1.11':
     resolution: {integrity: sha512-KVw6qIiCTUQhByfTd78h2yD1/00waTmm9uy/R7Ck/ctUyAPj+AEDLkQIdJW0T8+qGgj3j5bpNKK7Q3G+LedJWg==}
     engines: {node: ^20.19.0 || ^22.12.0 || >=24.0.0}
@@ -30701,6 +30710,8 @@ snapshots:
       json-schema-to-ts: 3.1.1
     optionalDependencies:
       zod: 4.6.6
+
+  '@apmplus/web@2.10.3': {}
 
   '@asamuzakjp/css-color@5.1.11':
     dependencies:
