@@ -22,11 +22,10 @@ type Admission = { issue: ExpertGateIssue; businessFailure?: true } | { access: 
  * @param talentId - Claimant's decimal ID.
  * @param origin - HTTPS origin of the expert gateway.
  * @param request - Main-process transport for the authenticated gateway.
- * @param deviceToken - Managed test-device credential for the test gateway.
  * @returns a localized failure code or this run's model credential.
  */
 export async function requestExpertKey(
-  uuid: unknown, talentId: unknown, origin: string | undefined, request = fetch, deviceToken?: string,
+  uuid: unknown, talentId: unknown, origin: string | undefined, request = fetch,
 ): Promise<Admission> {
   if (typeof uuid !== 'string' || !uuid.trim()) return { issue: 'uuid' }
   if (typeof talentId !== 'string' || !/^\d+$/.test(talentId) || !Number.isSafeInteger(Number(talentId)) || Number(talentId) <= 0) {
@@ -38,8 +37,9 @@ export async function requestExpertKey(
   let response: Response
   try {
     const endpoint = new URL('/v2/questions/claim-key', url)
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     const options: RequestInit = {
-      method: 'POST', headers: { 'Content-Type': 'application/json', ...(deviceToken ? { Authorization: 'Bearer ' + deviceToken } : {}) },
+      method: 'POST', headers,
       body: JSON.stringify({ uuid: uuid.trim(), talent_id: Number(talentId) }),
       cache: 'no-store', redirect: 'error', credentials: 'include', signal: AbortSignal.timeout(60_000),
     }

@@ -61,7 +61,6 @@ let disposeActiveHandlers: (() => void) | undefined
  */
 export async function openWelcomeWindow(locale: DesktopLocale, operations: Omit<WelcomeOperations, 'confirmExpert'> & {
   expertCloudOrigin?: string | undefined
-  expertDeviceToken?: string | undefined
   apm?: ExpertApm | undefined
   expertProductName?: string | undefined
   expertEnvironment?: 'test' | 'production' | undefined
@@ -130,7 +129,7 @@ export async function openWelcomeWindow(locale: DesktopLocale, operations: Omit<
             trace(`${label} → 未收到 HTTP 响应 (${Math.round(performance.now() - started)} ms)`)
             throw error
           }
-        }, operations.expertDeviceToken)
+        })
       if ('issue' in admission) {
         issue = admission.issue
         if (admission.businessFailure) apm?.event('expert_cloud_error', { route: 'claim-key', kind: 'business', code: issue })

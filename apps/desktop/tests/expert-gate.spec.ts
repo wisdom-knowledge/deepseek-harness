@@ -10,6 +10,7 @@ describe('expert key admission', () => {
       expect(await requestExpertKey(' question ', '17', origin, fetch)).toEqual({ issue: reason, businessFailure: true })
       expect(fetch).toHaveBeenCalledWith(new URL(origin + '/v2/questions/claim-key'), expect.objectContaining({
         body: JSON.stringify({ uuid: 'question', talent_id: 17 }), redirect: 'error', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
       }))
     },
   )

@@ -108,10 +108,6 @@ const expertDeployment = expertEdition ? (() => {
 })() : undefined
 const expertCloudOrigin = expertDeployment?.origin
 let expertApm: ExpertApm | undefined
-const testDevicePath = join(app.getPath('appData'), '智能知识出题助手-测试', 'device-grant')
-const expertDeviceToken = expertDeployment?.environment === 'test' ? process.env.DSH_TEST_DEVICE_TOKEN
-  ?? (existsSync(testDevicePath) ? readFileSync(testDevicePath, 'utf8').trim() : undefined) : undefined
-delete process.env.DSH_TEST_DEVICE_TOKEN
 if (expertDeployment) {
   // Existing expert installations store settings and sessions under the original directory name.
   const data = join((!app.isPackaged && process.env.DSH_DESKTOP_USER_DATA_DIR) || app.getPath('appData'), expertDeployment.profileName)
@@ -1668,7 +1664,7 @@ async function main(): Promise<void> {
       welcomeWindow = await openWelcomeWindow(locale, {
         ...(expertDeployment ? {
           expertCloudOrigin, expertProductName: expertDeployment.productName, expertEnvironment: expertDeployment.environment,
-          expertDeviceToken, apm: expertApm,
+          apm: expertApm,
           confirmExpert: (access: ExpertAccess) => activateExpert(access, true) } : {}),
         analytics: track,
         analyticsEnabled: () => Promise.resolve(analyticsEnabled),
