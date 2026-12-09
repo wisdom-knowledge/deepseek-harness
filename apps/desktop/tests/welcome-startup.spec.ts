@@ -11,6 +11,7 @@ import type { BrowserWindowConstructorOptions } from 'electron'
 import type { DesktopLocale } from '../src/locale.ts'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { WelcomeOperations } from '../src/welcome-api.ts'
+import type { DesktopHostProcessOptions } from '../src/host-process.ts'
 import { DESKTOP_IPC } from '../src/ipc.ts'
 
 const state = vi.hoisted(() => ({
@@ -43,6 +44,7 @@ const state = vi.hoisted(() => ({
   contents: undefined as { mainFrame: { url: string } } | undefined,
   windowOptions: undefined as BrowserWindowConstructorOptions | undefined,
   expertAppData: '',
+  hostEnvironment: undefined as NodeJS.ProcessEnv | undefined,
   menu: vi.fn(),
   operations: undefined as WelcomeOperations | undefined,
   nativeTheme: { themeSource: 'system', shouldUseDarkColors: false, on: vi.fn(), removeListener: vi.fn() },
@@ -55,6 +57,7 @@ vi.mock('../src/crash-report.ts', async importOriginal => ({
 }))
 vi.mock('electron', () => ({
   clipboard: { writeText: state.copy },
+  net: { fetch: (url: string, init: RequestInit) => fetch(url, init) },
   app: {
     isPackaged: false,
     name: 'Harness',
@@ -123,6 +126,9 @@ vi.mock('../src/project-manager.ts', () => ({ DesktopProjectManager: class {
 } }))
 vi.mock('../src/host-process.ts', () => ({
   DesktopHostProcess: class {
+    constructor(_node: string, _dsh: string, _profile: string, options: DesktopHostProcessOptions) {
+      state.hostEnvironment = options.environment
+    }
     start = state.startHost
     stop = state.stopHost
     fetch() {
@@ -157,7 +163,10 @@ vi.mock('../src/welcome-backend.ts', () => ({
 }))
 vi.mock('node:fs/promises', async importOriginal => ({
   ...await importOriginal<typeof import('node:fs/promises')>(),
-  readFile: vi.fn(async (path: string) => path === process.env.DSH_EXPERT_MODEL_FILE ? '{"apiKey":"fixture"}' : '{}'),
+  readFile: vi.fn(async (path: string) => {
+    if (path.endsWith('expert-ticket.enc')) throw Object.assign(new Error('No saved ticket'), { code: 'ENOENT' })
+    return path === process.env.DSH_EXPERT_MODEL_FILE ? '{"apiKey":"fixture"}' : '{}'
+  }),
 }))
 vi.mock('../src/update-dialog.ts', () => ({ DesktopUpdateDialog: class {
   constructor(_preload: string, locale: () => DesktopLocale) { state.dialogLocale = locale }
@@ -186,14 +195,18 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('creates no expert workspace before confirmation, including during startup and reactivation', async () => {
+it.each([false, true])('starts the expert Host and awaits confirmation even when configuration fails (%s)', async (configFails) => {
   vi.resetModules()
   vi.clearAllMocks()
   state.operations = undefined
   state.windowOptions = undefined
+  state.hostEnvironment = undefined
   state.expertAppData = mkdtempSync(join(tmpdir(), 'expert-startup-'))
   vi.stubEnv('DSH_EXPERT_MODEL_FILE', import.meta.filename)
-  const readConfig = vi.fn(async () => Response.json({ modelId: 'alternate-model' }))
+  const readConfig = vi.fn(async () => {
+    if (configFails) throw new DOMException('Configuration timed out', 'TimeoutError')
+    return Response.json({ modelId: 'alternate-model' })
+  })
   vi.stubGlobal('fetch', readConfig)
   vi.stubEnv('DSH_DESKTOP_PRIMARY_RUNTIME_DIR', '/runtime/primary-runtime')
   vi.stubEnv('DSH_CLIENT_VERSION', '1.2.3')
@@ -212,6 +225,8 @@ it('creates no expert workspace before confirmation, including during startup an
     expect(state.loadWorkspace).not.toHaveBeenCalled()
     expect(state.showWorkspace).not.toHaveBeenCalled()
     expect(readConfig).toHaveBeenCalledOnce()
+    expect(state.startHost).toHaveBeenCalledOnce()
+    expect(state.hostEnvironment).toMatchObject({ DSH_EXPERT_MODEL_ID: configFails ? 'gpt-6.1-sol' : 'alternate-model' })
   } finally {
     reading.resolve(undefined)
     rmSync(state.expertAppData, { recursive: true, force: true })
