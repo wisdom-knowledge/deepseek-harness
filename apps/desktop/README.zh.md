@@ -221,7 +221,7 @@ Web 侧的对应命令是 `pnpm run dev:web` 与 `pnpm run start:web`，见[开�
 
 专家版使用 `DSH_EXPERT_EDITION=1`。开发启动、Mac 和 Windows 内测打包默认使用 `DSH_EXPERT_ENVIRONMENT=test`，正式打包显式设置 `DSH_EXPERT_ENVIRONMENT=production`。安装包固定环境和网关，提供的 `DSH_EXPERT_CLOUD_ORIGIN` 必须匹配选定环境。测试应用名称带「（测试）」，应用 ID 带 `.test`，有独立用户目录、凭证、Skill 缓存和轨迹队列。正式版沿用原用户目录。两端的地址见[云函数技术设计](https://meetchances.feishu.cn/wiki/U8BRwZ2tNipj4DkdliBcKONendb#doxcnXdSE5CbaXfxgogc1hkXLFd)。
 
-候选 App 请求 `POST /v2/questions/claim-key`。专家在表单提交 UUID 和专家 ID 后，App 加密保存票据和模型凭证，直连 TrueSOTA；到期后清除凭证并提示重新领取。正式候选包须配套发布正式 /v2；已发旧 App 使用 /v1。
+候选 App 请求 `POST /v2/questions/claim-key`。专家在表单提交 UUID 和专家 ID。测试和正式环境均不以设备身份、指纹、白名单或设备 Token 作为准入条件。`DSH_TEST_DEVICE_TOKEN`、`DSH_TEST_DEVICE_SHA256`、`DSH_DEVICE_SHA256` 和 `device-grant` 已废弃，不得重新引入。云函数校验领题资格及有效库存绑定，后续受保护的请求仍须提供对话票据。App 加密保存票据和模型凭证，直连 TrueSOTA；到期后清除凭证并提示重新领取。正式候选包须配套发布正式 /v2；已发旧 App 使用 /v1。
 
 WebPro 项目 1003743 使用专家填写的一面千识 ID 作为 User ID，使用实际部署环境作为 `env`。专家版启动和打包从 `DSH_EXPERT_APM_TOKEN` 或本机 `~/.config/dsh-expert/apm-1003743.token` 读取上报 Token。[技术设计](https://meetchances.feishu.cn/wiki/U8BRwZ2tNipj4DkdliBcKONendb#doxcnnlUCW2wIuvKecCZFLfL6ph) 列出监控入口、首次进入成功率的分母、报错分类和回复耗时口径。
 
