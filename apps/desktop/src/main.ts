@@ -477,7 +477,8 @@ async function main(): Promise<void> {
   let expertConfig: Awaited<ReturnType<typeof fetchExpertConfig>> | undefined
   const prepareHostEnvironment = async (): Promise<void> => {
     const environment = await loginShell
-    if (expertCloudOrigin !== undefined) expertConfig ??= await fetchExpertConfig(expertCloudOrigin, displayedVersion())
+    if (expertCloudOrigin !== undefined) expertConfig ??= await fetchExpertConfig(expertCloudOrigin, displayedVersion(),
+      (url, init) => net.fetch(url.href, init))
     hostEnvironment = expertHome === undefined ? environment : {
       ...environment,
       DSH_HOME: expertHome,

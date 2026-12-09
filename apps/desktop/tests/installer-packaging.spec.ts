@@ -43,7 +43,7 @@ describe('installer preparation preserves application dependencies', () => {
     expect(readFileSync(config[platform === 'darwin' ? 'mac' : 'win'].icon)).toEqual(icon)
     expect(readFileSync(config.extraResources.find(resource => resource.to === 'icon.png')!.from)).toEqual(icon)
     const tray = config.extraResources.find(resource => resource.to === 'tray.ico')
-    expect(config.productName).toBe('一面千识出题助手（测试）')
+    expect(config.productName).toBe('一面千识出题助手')
     expect(config.appId).toBe('com.meetchances.expert-assistant.test')
     expect(config.extraMetadata.expertEnvironment).toBe('test')
     expect(config.extraMetadata.expertApmToken).toBe('apm-fixture')

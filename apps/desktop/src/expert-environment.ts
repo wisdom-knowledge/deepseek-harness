@@ -1,23 +1,26 @@
 import { EXPERT_DESKTOP_NAME } from './product-name.ts'
-import { expertMessages } from './expert-locale.ts'
 import { gt, valid } from 'semver'
+
+const defaultModelId = 'gpt-6.1-sol'
 
 const origins = {
   test: 'https://s3doon0od5girpj4b0bgh.apigateway-cn-beijing.volceapi.com',
   production: 'https://sugv0ckfusvhup0cl30gn.apigateway-cn-beijing.volceapi.com',
 }
 
-/** Read model selection and optional release information for this expert App launch.
+/** Read launch configuration within eight seconds; failures use the bundled model and are logged.
  * @param origin - Gateway of the selected deployment.
  * @param installedVersion - Version reported by the running Desktop build.
- * @returns The selected model and a newer release version when available.
+ * @param request - Gateway transport; Desktop supplies Electron's system-proxy-aware fetch.
+ * @returns The selected model and a newer release version, or the bundled model with no release information.
  */
 export async function fetchExpertConfig(
   origin: string,
   installedVersion: string,
+  request: (url: URL, init: RequestInit) => Promise<Response> = fetch,
 ): Promise<{ modelId: string; availableVersion: string | null }> {
   try {
-    const response = await fetch(new URL('/desktop-config/config', origin), {
+    const response = await request(new URL('/desktop-config/config', origin), {
       cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000),
     })
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
@@ -30,7 +33,8 @@ export async function fetchExpertConfig(
     const availableVersion = latest && valid(latest) && valid(installedVersion) && gt(latest, installedVersion) ? latest : null
     return { modelId: config.modelId, availableVersion }
   } catch (cause) {
-    throw new Error(expertMessages.modelConfigUnavailable, { cause })
+    console.warn(`Expert model configuration unavailable; using bundled model ${defaultModelId}`, cause)
+    return { modelId: defaultModelId, availableVersion: null }
   }
 }
 
@@ -43,6 +47,6 @@ export function resolveExpertEnvironment(environment: unknown = 'test', origin?:
   if (environment !== 'test' && environment !== 'production') throw new Error('Invalid expert environment')
   if (origin !== undefined && origin !== origins[environment]) throw new Error('Expert gateway does not match the environment')
   const test = environment === 'test'
-  return { environment, origin: origins[environment], productName: test ? EXPERT_DESKTOP_NAME + '（测试）' : EXPERT_DESKTOP_NAME,
+  return { environment, origin: origins[environment], productName: EXPERT_DESKTOP_NAME,
     profileName: test ? '智能知识出题助手-测试' : '智能知识出题助手' } as const
 }

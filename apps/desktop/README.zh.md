@@ -219,7 +219,7 @@ Web 侧的对应命令是 `pnpm run dev:web` 与 `pnpm run start:web`，见[开�
 
 ### 启动引导
 
-专家版使用 `DSH_EXPERT_EDITION=1`。开发启动、Mac 和 Windows 内测打包默认使用 `DSH_EXPERT_ENVIRONMENT=test`，正式打包显式设置 `DSH_EXPERT_ENVIRONMENT=production`。安装包固定环境和网关，提供的 `DSH_EXPERT_CLOUD_ORIGIN` 必须匹配选定环境。测试应用名称带「（测试）」，应用 ID 带 `.test`，有独立用户目录、凭证、Skill 缓存和轨迹队列。正式版沿用原用户目录。两端的地址见[云函数技术设计](https://meetchances.feishu.cn/wiki/U8BRwZ2tNipj4DkdliBcKONendb#doxcnXdSE5CbaXfxgogc1hkXLFd)。
+专家版使用 `DSH_EXPERT_EDITION=1`。开发启动、Mac 和 Windows 内测打包默认使用 `DSH_EXPERT_ENVIRONMENT=test`，正式打包显式设置 `DSH_EXPERT_ENVIRONMENT=production`。安装包固定环境和网关，提供的 `DSH_EXPERT_CLOUD_ORIGIN` 必须匹配选定环境。两个环境的应用和安装器名称均为「一面千识出题助手」。测试应用 ID 带 `.test`，有独立用户目录、凭证、Skill 缓存和轨迹队列。正式版沿用原用户目录。两端的地址见[云函数技术设计](https://meetchances.feishu.cn/wiki/U8BRwZ2tNipj4DkdliBcKONendb#doxcnXdSE5CbaXfxgogc1hkXLFd)。
 
 候选 App 请求 `POST /v2/questions/claim-key`。专家在表单提交 UUID 和专家 ID。测试和正式环境均不以设备身份、指纹、白名单或设备 Token 作为准入条件。`DSH_TEST_DEVICE_TOKEN`、`DSH_TEST_DEVICE_SHA256`、`DSH_DEVICE_SHA256` 和 `device-grant` 已废弃，不得重新引入。云函数校验领题资格及有效库存绑定，后续受保护的请求仍须提供对话票据。App 加密保存票据和模型凭证，直连 TrueSOTA；到期后清除凭证并提示重新领取。正式候选包须配套发布正式 /v2；已发旧 App 使用 /v1。
 
@@ -227,7 +227,7 @@ WebPro 项目 1003743 使用专家填写的一面千识 ID 作为 User ID，使�
 
 在仓库根目录运行 `pnpm run test:expert-gate` 验证启动表单、题目校验、IPC 放行和窗口创建。向 `expert-desktop` 推送或提交 PR 时，CI 自动执行同一套回归。专家版打包入口会在构建前执行，失败即中止。放行用例使用固定响应，真实放行验收需项目 229 的有效题目 UUID 和当前绑定的专家 ID。
 
-专家版模型配置向 `POST https://true-sota.com/v1/responses` 发送流式请求，使用启动时从 `GET /desktop-config/config` 读取的 `modelId`。同次响应可带 `latestVersion`。工作区调用 `dshDesktop.updates.expertAvailableVersion()` 可读取比当前安装版本更高的语义版本号，否则返回 `null`。新建和恢复的会话均使用该模型，重启 App 后更新。配置不可读或无效时，启动提示错误，可重试。桌面端期望领题响应在云函数票据之外返回 `model_access.api_key` 和 `model_access.expires_at`（Unix 秒）。Skill 下载和轨迹上传使用云函数票据。领题接口仅返回票据时，助手留在验证页并提示缺少模型凭证。专家版隐藏输入框的模型选择器、`/model` 命令和模型设置页，Host 会拒绝切换模型的请求。
+专家版模型配置向 `POST https://true-sota.com/v1/responses` 发送流式请求，使用启动时从 `GET /desktop-config/config` 读取的 `modelId`。配置请求使用 Electron 网络栈及系统代理，限时 8 秒；请求失败或响应无效时，记录警告并使用内置模型 `gpt-6.1-sol` 继续启动。同次响应可带 `latestVersion`。工作区调用 `dshDesktop.updates.expertAvailableVersion()` 可读取比当前安装版本更高的语义版本号，否则返回 `null`；配置回退时不提示新版本。新建和恢复的会话均使用本次启动选定的模型，重启 App 后重新读取配置。桌面端期望领题响应在云函数票据之外返回 `model_access.api_key` 和 `model_access.expires_at`（Unix 秒）。Skill 下载和轨迹上传使用云函数票据。领题接口仅返回票据时，助手留在验证页并提示缺少模型凭证。专家版隐藏输入框的模型选择器、`/model` 命令和模型设置页，Host 会拒绝切换模型的请求。
 
 专家版应用名为「一面千识出题助手」。macOS 安装镜像窗口和应用图标、Windows 安装器均显示该名称。专家版侧栏展开时，在「一面千识」标识下方显示当前安装的应用版本号。侧栏的反馈按钮打开一面千识的飞书桌面端反馈问卷，自动预填可获取的应用版本和设备信息。Windows 安装器的浅色和深色主题在欢迎页、进度页和完成页均使用同一品牌标识。
 

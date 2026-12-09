@@ -8,7 +8,6 @@ export const expertMessages = {
   uuid: '题目 UUID', uuidPlaceholder: '从千识领题链接复制 UUID',
   talent: '一面千识 ID', talentPlaceholder: '输入本人的数字 ID',
   submit: '开启对话', busy: '正在校验…',
-  modelConfigUnavailable: '无法读取专家模型配置。请检查网络后重试，若仍失败请联系项目运营。',
   issues: {
     model_key: '领题资格已通过，但项目服务未返回有效的 TrueSOTA 模型凭证。请联系项目运营。',
     uuid: '找不到这道题。请从千识领题链接重新复制完整的 UUID',
