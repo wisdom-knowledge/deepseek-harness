@@ -64,6 +64,7 @@ describe('installer preparation preserves application dependencies', () => {
       DSH_DESKTOP_UNSIGNED: '1',
       DSH_EXPERT_MODEL_FILE: 'test-expert-model.json',
       DSH_EXPERT_SKILLS_DIR: join(tmpdir(), `missing-expert-skills-${randomUUID()}`),
+      DSH_EXPERT_APM_TOKEN: 'apm-fixture',
     }, 'darwin', 'arm64')).toThrow(/required expert skill ale-task-interviewer is missing/u)
   })
 
